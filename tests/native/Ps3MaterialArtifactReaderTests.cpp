@@ -386,7 +386,7 @@ int RunTests() {
     }, passed, failed);
     RunCase("rejects_wrong_version", [&] {
         std::vector<std::uint8_t> bytes = materialBytes;
-        SetU32At(bytes, 4u, 2u);
+        SetU32At(bytes, 4u, 3u);
         ExpectRejected(bytes, "version");
     }, passed, failed);
     RunCase("rejects_wrong_total_length", [&] {

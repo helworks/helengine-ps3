@@ -30,6 +30,11 @@ struct Ps3CookedShaderSampler {
 
     /// <summary>Gets the exact SDK sampler data-type code stored in the artifact.</summary>
     std::uint32_t SdkDataType;
+
+    /// Explicit P3SPv2 comparison contract; v1 remains ordinary sampling.
+    bool Comparison = false;
+    /// Exact Cg token validated at cook time against SPIR-V and unmodified SDK bytes.
+    std::string ComparisonCgType;
 };
 
 } // namespace helengine::ps3

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "Core.hpp"
+#include "GeneratedRuntimeModuleRegistration.hpp"
 #include "CoreInitializationOptions.hpp"
 #include "PlatformInfo.hpp"
 
@@ -144,6 +145,10 @@ namespace helengine::ps3 {
             ContentStreamSourceInstance = new Ps3ContentStreamSource();
             RenderManager2DInstance = new Ps3RenderManager2D(video, renderer, *ContentStreamSourceInstance);
             RenderManager3DInstance = new Ps3RenderManager3D(video, renderer, *RenderManager2DInstance);
+            // Camera-bound runtime viewports resolve normalized rectangles through this shared
+            // window registry. Publish the physical surface before Core can load scene layout.
+            RenderManager3DInstance->AddWindow(0, static_cast<int32_t>(video.Width()),
+                static_cast<int32_t>(video.Height()));
             InputBackendInstance = new Ps3InputBackend();
             PlatformInfoInstance = new ::PlatformInfo(std::string("PlayStation 3"), std::string("0.2.0"));
             InitializationOptionsInstance = new ::CoreInitializationOptions();
@@ -180,6 +185,7 @@ namespace helengine::ps3 {
 
         const GuardedResult initialization = Guard([this] {
             CoreInstance->Initialize(RenderManager3DInstance, RenderManager2DInstance, InputBackendInstance, PlatformInfoInstance, InitializationOptionsInstance);
+            ::RegisterGeneratedRuntimeModules(CoreInstance);
         });
         if (!initialization.Succeeded) {
             Fail(Ps3CoreError::CoreInitialization, "CoreInitialization", initialization.Detail.c_str());
@@ -228,7 +234,10 @@ namespace helengine::ps3 {
             Fail(Ps3CoreError::FrameDraw, "Draw", "core is not initialized");
             return false;
         }
-        const GuardedResult draw = Guard([this] { CoreInstance->Draw(); });
+        const GuardedResult draw = Guard([this] {
+            CoreInstance->Draw();
+            RenderManager2DInstance->DrawDebugBuildIndicator();
+        });
         if (!draw.Succeeded) {
             Fail(Ps3CoreError::FrameDraw, "Draw", draw.Detail.c_str());
             return false;

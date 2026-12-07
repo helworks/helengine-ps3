@@ -20,6 +20,7 @@ namespace helengine::ps3 {
     struct Ps3Vertex;
 
     class Ps3AuthoredContentCache;
+    class Ps3AuthoredTexture;
     class Ps3RuntimeMaterial;
     struct Ps3StandardDrawData;
 #if defined(HELENGINE_PS3_HAS_GENERATED_CORE)
@@ -108,6 +109,11 @@ namespace helengine::ps3 {
         /// Validates every authored binding before submitting an indexed ForwardStandard draw.
         bool DrawAuthored(const Ps3MeshBuffers& buffers, const Ps3RuntimeMaterial& material,
                           const Ps3StandardDrawData& draw, std::string& error);
+
+        /// Starts a rasterized directional depth pass on a renderer-owned 512-square D24S8 texture.
+        bool BeginDirectionalShadowPass(std::string& error);
+        /// Makes the shadow depth visible to texture sampling and restores the display target.
+        bool EndDirectionalShadowPass(std::string& error);
 #endif
 
         /// Releases only the resources this renderer acquired. The caller must have drained
@@ -151,6 +157,10 @@ namespace helengine::ps3 {
 #if defined(HELENGINE_PS3_HAS_GENERATED_CORE)
         /// Source-isolated caches whose GPU allocations survive Core disposal.
         std::vector<std::unique_ptr<Ps3AuthoredContentCache>> ContentCaches;
+
+        /// Retained until successful video drain, like every other raster-owned GPU allocation.
+        std::unique_ptr<Ps3AuthoredTexture> DirectionalShadowTexture;
+        bool DirectionalShadowPassActive = false;
 
         /// Shared 2D texture allocations retained until successful post-drain shutdown.
         std::unique_ptr<Ps3Batch2DResources> Batch2DResourcesValue;

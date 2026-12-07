@@ -255,6 +255,12 @@ namespace helengine::ps3 {
         return true;
     }
 
+    bool Ps3Video::RestoreDisplayTarget() {
+        if (Context() == nullptr) return false;
+        BindRenderTarget();
+        return true;
+    }
+
     bool Ps3Video::ClearDefaultSurface() {
         return ClearSurface(true, true, true, ClearColor, ClearDepthStencil);
     }

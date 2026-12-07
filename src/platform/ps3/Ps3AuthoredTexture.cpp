@@ -152,6 +152,64 @@ bool Ps3AuthoredTexture::InitializeRgba2D(Ps3Video& video, std::uint32_t width, 
     return true;
 }
 
+bool Ps3AuthoredTexture::InitializeDepth2D(Ps3Video& video, std::uint32_t size, std::string& error) {
+    error.clear();
+    if (Initialized || ShutdownComplete || !ValidateVideo(video, "initialize-depth", error)) {
+        if (error.empty()) SetFailure(error, "initialize-depth", "owner already initialized or retired");
+        return false;
+    }
+    if (size < 64u || size > 2048u || (size & (size - 1u)) != 0u) {
+        SetFailure(error, "initialize-depth", "size must be a power of two from 64 through 2048");
+        return false;
+    }
+    const std::size_t bytes = static_cast<std::size_t>(size) * size * 4u;
+    void* buffer = rsxMemalign(TextureAlignment, bytes);
+    if (buffer == nullptr) { SetFailure(error, "initialize-depth", "RSX allocation failed"); return false; }
+    u32 offset = 0u;
+    if (rsxAddressToOffset(buffer, &offset) != 0) {
+        rsxFree(buffer); SetFailure(error, "initialize-depth", "RSX offset resolution failed"); return false;
+    }
+    gcmTexture texture{};
+    texture.format = static_cast<u8>(GCM_TEXTURE_FORMAT_LIN | GCM_TEXTURE_FORMAT_DEPTH24_D8 | GCM_TEXTURE_FORMAT_NRM);
+    texture.mipmap = 1u; texture.dimension = GCM_TEXTURE_DIMS_2D;
+    texture.cubemap = GCM_FALSE; texture.remap = IdentityColorRemap();
+    texture.width = static_cast<u16>(size); texture.height = static_cast<u16>(size);
+    texture.depth = 1u; texture.location = GCM_LOCATION_RSX;
+    texture.pitch = size * 4u; texture.offset = offset;
+    TextureValue = texture; TextureBuffer = buffer; VideoValue = &video;
+    OwnedGpuBytesValue = bytes; Initialized = true;
+    std::printf("PS3_DIRECTIONAL_SHADOW_TEXTURE_READY size=%u bytes=%lu\n",size,static_cast<unsigned long>(bytes));
+    return true;
+}
+
+bool Ps3AuthoredTexture::BeginDepthPass(std::string& error) {
+    error.clear();
+    if (!Initialized || ShutdownComplete || VideoValue == nullptr || VideoValue->Context() == nullptr ||
+        (TextureValue.format & 0x1fu) != GCM_TEXTURE_FORMAT_DEPTH24_D8 || TextureBuffer == nullptr) {
+        SetFailure(error, "begin-depth", "live owned D24S8 texture required"); return false;
+    }
+    auto* context = VideoValue->Context();
+    gcmSurface surface{};
+    surface.type = GCM_SURFACE_TYPE_LINEAR; surface.antiAlias = GCM_SURFACE_CENTER_1;
+    surface.colorFormat = GCM_SURFACE_A8R8G8B8; surface.colorTarget = GCM_SURFACE_TARGET_NONE;
+    for (u32 slot=0;slot<GCM_MAX_MRT_COUNT;++slot) { surface.colorLocation[slot]=GCM_LOCATION_RSX;surface.colorPitch[slot]=64u; }
+    surface.depthFormat=GCM_SURFACE_ZETA_Z24S8;surface.depthLocation=GCM_LOCATION_RSX;
+    surface.depthOffset=TextureValue.offset;surface.depthPitch=TextureValue.pitch;
+    surface.width=TextureValue.width;surface.height=TextureValue.height;
+    rsxSetSurface(context,&surface);
+    const f32 scale[4]={surface.width*.5f,surface.height*-.5f,.5f,0};
+    const f32 offset[4]={surface.width*.5f,surface.height*.5f,.5f,0};
+    rsxSetViewport(context,0,0,surface.width,surface.height,0.f,1.f,scale,offset);
+    rsxSetScissor(context,0,0,surface.width,surface.height);
+    for(u8 clip=0;clip<8;++clip)rsxSetViewportClip(context,clip,surface.width,surface.height);
+    rsxSetColorMask(context,0);rsxSetColorMaskMrt(context,0);
+    rsxSetDepthTestEnable(context,GCM_TRUE);rsxSetDepthWriteEnable(context,GCM_TRUE);
+    rsxSetDepthFunc(context,GCM_LESS);rsxSetStencilTestEnable(context,GCM_FALSE);
+    rsxSetAlphaTestEnable(context,GCM_FALSE);rsxSetBlendEnable(context,GCM_FALSE);
+    rsxSetClearDepthStencil(context,0xFFFFFF00u);rsxClearSurface(context,GCM_CLEAR_Z);
+    return true;
+}
+
 /// <summary>Validates native GTF bytes before allocating and publishing an RSX-local descriptor.</summary>
 bool Ps3AuthoredTexture::InitializeGtf2D(Ps3Video& video, const std::uint8_t* bytes, std::size_t byteCount, std::string& error) {
     error.clear();
@@ -339,8 +397,16 @@ bool Ps3AuthoredTexture::BindLinearClamp(std::uint32_t textureUnit, std::string&
     return BindWithFilter(textureUnit, GCM_TEXTURE_LINEAR, "bind-linear-clamp", true, error);
 }
 
+bool Ps3AuthoredTexture::BindDepthComparison(std::uint32_t textureUnit, std::string& error) {
+    if ((TextureValue.format & 0x1fu) != GCM_TEXTURE_FORMAT_DEPTH24_D8
+        || TextureValue.dimension != GCM_TEXTURE_DIMS_2D || TextureValue.cubemap != GCM_FALSE) {
+        SetFailure(error, "bind-depth-comparison", "owned D24S8 2D texture required"); return false;
+    }
+    return BindWithFilter(textureUnit, GCM_TEXTURE_NEAREST, "bind-depth-comparison", true, error, true);
+}
+
 bool Ps3AuthoredTexture::BindWithFilter(std::uint32_t textureUnit, std::uint32_t filter,
-    const char* operation, bool requireLinear2D, std::string& error) {
+    const char* operation, bool requireLinear2D, std::string& error, bool comparison) {
     error.clear();
     if (!Initialized || ShutdownComplete) {
         SetFailure(error, operation, "owner is not initialized");
@@ -372,7 +438,9 @@ bool Ps3AuthoredTexture::BindWithFilter(std::uint32_t textureUnit, std::uint32_t
         GCM_TEXTURE_CONVOLUTION_QUINCUNX);
     rsxTextureWrapMode(context, unit, GCM_TEXTURE_CLAMP_TO_EDGE,
         GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE,
-        GCM_TEXTURE_UNSIGNED_REMAP_NORMAL, GCM_TEXTURE_ZFUNC_ALWAYS, 0u);
+        GCM_TEXTURE_UNSIGNED_REMAP_NORMAL,
+        // RSX compares storedDepth >= referenceDepth. SDK GEQUAL encodes RCOMP_LEQUAL (6).
+        comparison ? GCM_TEXTURE_ZFUNC_GEQUAL : GCM_TEXTURE_ZFUNC_ALWAYS, 0u);
     return true;
 }
 

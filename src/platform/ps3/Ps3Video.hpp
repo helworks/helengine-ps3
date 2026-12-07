@@ -48,6 +48,9 @@ namespace helengine::ps3 {
         /// @return Result of the fallback clear submission.
         bool ClearDefaultSurface();
 
+        /// Restores the current non-visible display surface after a native shadow pass, without clearing it.
+        bool RestoreDisplayTarget();
+
         /// Resets the flip status, queues a flip of the current render target, flushes the
         /// command stream, enqueues the GPU-side flip wait and rotates the target index.
         bool Present();

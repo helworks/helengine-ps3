@@ -165,7 +165,7 @@ bool Ps3ShaderArtifactReader::Read(const std::uint8_t* data, std::size_t size,
         }
         std::size_t cursor = 4u;
         const std::uint32_t version = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "P3SP version");
-        if (version != 1u) throw std::runtime_error("P3SP version is unsupported");
+        if (version != 1u && version != 2u) throw std::runtime_error("P3SP version is unsupported");
         const std::uint32_t totalLength = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "P3SP total length");
         if (totalLength != size) throw std::runtime_error("P3SP total length does not match the exact input size");
 
@@ -179,6 +179,16 @@ bool Ps3ShaderArtifactReader::Read(const std::uint8_t* data, std::size_t size,
         candidate.Vertex = ReadStage(data, size, cursor, 0u, "vertex");
         candidate.Pixel = ReadStage(data, size, cursor, 1u, "pixel");
         ReadPairMappings(data, size, cursor, candidate);
+        if (version == 2u) {
+            for (auto& sampler : candidate.PixelSamplers) {
+                const std::uint32_t flags = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "comparison sampler flags");
+                if ((flags & ~1u) != 0u) throw std::runtime_error("comparison sampler flags contain reserved bits");
+                sampler.Comparison = (flags & 1u) != 0u;
+                sampler.ComparisonCgType = Ps3ArtifactReadUtilities::ReadString(data, size, cursor, "comparison Cg type", true);
+                if (sampler.Comparison ? sampler.ComparisonCgType != "sampler2DSHADOW" : !sampler.ComparisonCgType.empty())
+                    throw std::runtime_error("comparison sampler flag and exact Cg token disagree");
+            }
+        }
         if (cursor != size) throw std::runtime_error("P3SP artifact has trailing bytes after the pixel sampler list");
 
         std::string validationError;

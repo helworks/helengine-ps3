@@ -15,6 +15,7 @@
 #include "AmbientLightComponent.hpp"
 #include "CameraClearSettings.hpp"
 #include "DirectionalLightComponent.hpp"
+#include "ShadowMapMode.hpp"
 #include "Entity.hpp"
 #include "ICamera.hpp"
 #include "IContentStreamSource.hpp"
@@ -319,6 +320,9 @@ namespace helengine::ps3 {
         }
 
         HasDirectionalLight = false;
+        DirectionalShadowsEnabled = false;
+        DirectionalShadowStrength = 0.0f;
+        HasDirectionalShadow = false;
         AmbientLight[0] = 0.0f;
         AmbientLight[1] = 0.0f;
         AmbientLight[2] = 0.0f;
@@ -352,6 +356,11 @@ namespace helengine::ps3 {
                 const float intensity = light->get_Intensity();
                 const ::float3 direction = ::LightDirectionUtility::GetLightDirection(light);
                 HasDirectionalLight = true;
+                DirectionalShadowsEnabled = light->get_ShadowsEnabled()
+                    && light->get_ShadowMapMode() != ::ShadowMapMode::Disabled;
+                DirectionalShadowStrength = static_cast<float>(light->get_ShadowStrength());
+                if (!std::isfinite(DirectionalShadowStrength) || DirectionalShadowStrength < 0.f || DirectionalShadowStrength > 1.f)
+                    he_cpp_raise(new ::NotSupportedException("PS3 directional shadow strength must be finite and within [0,1]."));
                 DirectionalLight[0] = static_cast<float>(color.X * intensity);
                 DirectionalLight[1] = static_cast<float>(color.Y * intensity);
                 DirectionalLight[2] = static_cast<float>(color.Z * intensity);
@@ -471,6 +480,41 @@ namespace helengine::ps3 {
                                     static_cast<double>(cameraWorld.M43));
                     }
 
+                    HasDirectionalShadow = false;
+                    if (HasDirectionalLight && DirectionalShadowsEnabled && DirectionalShadowStrength > 0.0f) {
+                        std::string shadowError;
+                        if (!ShadowFit.Reset(DirectionalDirection, shadowError))
+                            he_cpp_raise(new ::NotSupportedException("PS3 shadow fit: " + shadowError));
+                        ShadowMode = ShadowVisitMode::Bounds;
+                        try { queue3D->VisitOrdered(this); }
+                        catch (...) { ShadowMode = ShadowVisitMode::None; throw; }
+                        ShadowMode = ShadowVisitMode::None;
+                        if (ShadowFit.Build(ShadowWorldToClip, ShadowRasterWorldToClip, shadowError)) {
+                            if (!Renderer.BeginDirectionalShadowPass(shadowError))
+                                he_cpp_raise(new ::NotSupportedException("PS3 begin shadow: " + shadowError));
+                            ShadowCasterDraws = 0u;
+                            ShadowMode = ShadowVisitMode::Depth;
+                            try { queue3D->VisitOrdered(this); }
+                            catch (...) {
+                                ShadowMode = ShadowVisitMode::None;
+                                std::string secondary;
+                                if (!Renderer.EndDirectionalShadowPass(secondary))
+                                    std::printf("PS3_SHADOW_CLEANUP_ERROR reason=%s\n", secondary.c_str());
+                                throw;
+                            }
+                            ShadowMode = ShadowVisitMode::None;
+                            if (!Renderer.EndDirectionalShadowPass(shadowError))
+                                he_cpp_raise(new ::NotSupportedException("PS3 end shadow: " + shadowError));
+                            RestoreFullSurfaceState(Video);
+                            Configure3DViewport(Video, pixelViewport);
+                            HasDirectionalShadow = ShadowCasterDraws > 0u;
+                            if (HasDirectionalShadow && !LoggedDirectionalShadow) {
+                                LoggedDirectionalShadow = true;
+                                std::printf("PS3_DIRECTIONAL_SHADOW_PASS size=512 casters=%u strength=%.3f\n", ShadowCasterDraws, DirectionalShadowStrength);
+                                LogSubmittedValues(Video.PresentedFrameCount(), "WorldToShadowClip", ShadowWorldToClip.Values, 16);
+                            }
+                        }
+                    }
                     queue3D->VisitOrdered(this);
                     ++rendered3DCameras;
                 }
@@ -497,7 +541,7 @@ namespace helengine::ps3 {
 
     /// Supplies complete current-draw state; authored failures never select the diagnostic shader.
     void Ps3RenderManager3D::Visit(::IDrawable3D* drawable) {
-        ++VisitedDrawables;
+        if (ShadowMode == ShadowVisitMode::None) ++VisitedDrawables;
         if (drawable == nullptr || drawable->get_Parent() == nullptr) {
             he_cpp_raise(new ::NotSupportedException("PS3 authored drawable requires an entity."));
         }
@@ -517,6 +561,16 @@ namespace helengine::ps3 {
             he_cpp_raise(new ::NotSupportedException("PS3 standard drawable has no realized P3MT material."));
         }
         ::float4x4 world = drawable->get_Parent()->get_WorldTransformMatrix();
+        if (ShadowMode == ShadowVisitMode::Bounds) {
+            if (material->Material.CastsShadows || material->Material.ReceivesShadows) {
+                const auto& buffers = model->Buffers();
+                std::string error;
+                if (!buffers.HasBounds || !ShadowFit.AddBounds(buffers.BoundsMin, buffers.BoundsMax, ToSdkVectors(world), error))
+                    he_cpp_raise(new ::NotSupportedException("PS3 model shadow bounds: " + error));
+            }
+            return;
+        }
+        if (ShadowMode == ShadowVisitMode::Depth && !material->Material.CastsShadows) return;
         ::float4x4 modelViewProjection;
         ::float4x4::Multiply__ref0_ref1_out2(world, ViewProjection, modelViewProjection);
         ::float4x4 normalTransform;
@@ -538,6 +592,15 @@ namespace helengine::ps3 {
         draw.Lit = material->IsLit();
         draw.HasDirectionalLight = HasDirectionalLight;
         draw.DoubleSided = material->IsDoubleSided();
+        draw.Roughness = material->Material.Roughness;
+        draw.Metallic = material->Material.Metallic;
+        draw.Specular = material->Material.Specular;
+        draw.ReceivesShadows = material->Material.ReceivesShadows;
+        draw.HasDirectionalShadow = HasDirectionalShadow && ShadowMode == ShadowVisitMode::None;
+        draw.ShadowStrength = DirectionalShadowStrength;
+        draw.WorldToShadowClip = ShadowWorldToClip;
+        if (ShadowMode == ShadowVisitMode::Depth)
+            draw.WorldViewProjection = Ps3DirectionalShadowFit::Multiply(ShadowRasterWorldToClip, draw.World);
         // Validate even inactive scene fields rather than silently accepting corrupt authored inputs.
         const float* groups[] = {draw.World.Values, draw.WorldViewProjection.Values, draw.NormalMatrix.Values,
             draw.CameraPosition, draw.BaseColor, draw.AmbientLight, draw.DirectionalColor, draw.DirectionalDirection};
@@ -554,6 +617,7 @@ namespace helengine::ps3 {
                 material->Material.MaterialAssetId.c_str(), material->Material.ShaderAssetId.c_str(), error.c_str());
             he_cpp_raise(new ::NotSupportedException("PS3 authored draw: " + error));
         }
+        if (ShadowMode == ShadowVisitMode::Depth) { ++ShadowCasterDraws; return; }
         ++SubmittedDrawables;
         if (!LoggedFirstVisit) {
             LoggedFirstVisit = true;

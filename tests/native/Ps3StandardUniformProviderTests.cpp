@@ -180,7 +180,7 @@ bool BuildExpectedValue(const helengine::ps3::Ps3CookedShaderUniform& uniform,
             SetExpected(draw.CameraPosition, 4u, expected, expectedCount);
             return true;
         }
-        if (uniform.MemberPath == "materialFlags") return true;
+        if (uniform.MemberPath == "materialFlags") { expected[0] = draw.ReceivesShadows ? 1.0f : 0.0f; return true; }
         return false;
     }
 

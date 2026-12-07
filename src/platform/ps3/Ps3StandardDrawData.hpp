@@ -38,6 +38,19 @@ struct Ps3StandardDrawData {
 
     /// <summary>Retains raster-state sidedness without introducing a shader uniform for it.</summary>
     bool DoubleSided;
+
+    /// Authored scalar properties from the validated material envelope.
+    float Roughness = 0.4f;
+    float Metallic = 0.0f;
+    float Specular = 0.5f;
+
+    /// The receiver policy is independent of whether a current directional map exists.
+    bool ReceivesShadows = true;
+    bool HasDirectionalShadow = false;
+    float ShadowStrength = 0.0f;
+
+    /// World to light clip coordinates with depth in [0,1], packed for SDK dot products.
+    Ps3Matrix4 WorldToShadowClip{};
 };
 
 } // namespace helengine::ps3

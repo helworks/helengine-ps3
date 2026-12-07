@@ -9,6 +9,7 @@
 #include "IRenderVisitor3D.hpp"
 #include "RenderManager3D.hpp"
 #include "float4x4.hpp"
+#include "platform/ps3/Ps3DirectionalShadowFit.hpp"
 
 class Asset;
 
@@ -137,6 +138,17 @@ namespace helengine::ps3 {
 
         /// Distinguishes an absent directional light from an authored zero-intensity light.
         bool HasDirectionalLight;
+
+        enum class ShadowVisitMode { None, Bounds, Depth };
+        ShadowVisitMode ShadowMode = ShadowVisitMode::None;
+        Ps3DirectionalShadowFit ShadowFit;
+        Ps3Matrix4 ShadowWorldToClip{};
+        Ps3Matrix4 ShadowRasterWorldToClip{};
+        bool DirectionalShadowsEnabled = false;
+        bool HasDirectionalShadow = false;
+        bool LoggedDirectionalShadow = false;
+        float DirectionalShadowStrength = 0.0f;
+        std::uint32_t ShadowCasterDraws = 0u;
 
         /// Reads one cooked asset through the content source and reports a clear reason on failure.
         /// @param cookedAssetPath Content-relative path to the cooked asset.

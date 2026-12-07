@@ -19,5 +19,9 @@ namespace helengine::ps3 {
         bool Uses32BitIndices;
         /// RSX-local bytes occupied by both buffers.
         u32 OwnedBytes;
+        /// Model-space bounds computed from finite source positions before GPU upload.
+        float BoundsMin[3]{};
+        float BoundsMax[3]{};
+        bool HasBounds = false;
     };
 }

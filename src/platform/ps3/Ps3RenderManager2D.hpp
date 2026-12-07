@@ -106,6 +106,9 @@ private:
     void RequireActiveCamera(const char* operation) const;
 
 public:
+    /// Replays the engine badge once after every camera has completed, using the physical video extent.
+    void DrawDebugBuildIndicator();
+
     /// Creates the resource callback before GPU allocation, with all callback state initialized.
     /// Constructor failure detaches any callback Raster published before the failure.
     /// @param video Initialized video service borrowed for camera dimensions.

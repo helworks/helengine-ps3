@@ -242,7 +242,7 @@ std::vector<std::uint32_t> ReadFragmentRelocations(const std::uint8_t* bytes, st
 /// <param name="bytecode">Owned stage bytecode copied from the P3SP artifact.</param>
 /// <param name="isVertex">True for VP magic/layout, false for FP magic/layout.</param>
 /// <returns>A temporary view of validated SDK metadata without modifying the source blob.</returns>
-Ps3RsxProgramView ParseSdkProgram(const std::vector<std::uint8_t>& bytecode, bool isVertex) {
+Ps3RsxProgramView ParseSdkProgram(const std::vector<std::uint8_t>& bytecode, bool isVertex, const std::vector<Ps3CookedShaderSampler>* comparisonSamplers = nullptr) {
     if (bytecode.size() < SdkHeaderBytes) throw std::runtime_error("SDK program header is truncated");
     if (bytecode.size() > 1024u * 1024u) throw std::runtime_error("SDK program exceeds the 1 MiB stage bound");
     const std::uint8_t* bytes = bytecode.data();
@@ -292,7 +292,17 @@ Ps3RsxProgramView ParseSdkProgram(const std::vector<std::uint8_t>& bytecode, boo
             ReadU32(bytes, size, record, "SDK attribute name offset"), true, "SDK attribute");
         const std::uint32_t index = ReadU32(bytes, size, record + 4u, "SDK attribute index");
         const std::uint8_t dataType = bytes[record + 8u];
-        if (dataType > 18u) throw std::runtime_error("SDK attribute has an unknown data type");
+        bool provenComparison = false;
+        if (!isVertex && dataType == 255u && comparisonSamplers != nullptr) {
+            for (const auto& sampler : *comparisonSamplers) {
+                if (sampler.Comparison && sampler.ComparisonCgType == "sampler2DSHADOW"
+                    && sampler.Dimension == "Dim2D" && sampler.GeneratedName == name
+                    && sampler.TextureUnit == index && sampler.TextureUnit <= 15u && sampler.SdkDataType == 255u) {
+                    provenComparison = true;
+                }
+            }
+        }
+        if (dataType > 18u && !provenComparison) throw std::runtime_error("SDK attribute has an unknown data type without a typed comparison contract");
         if (isVertex && IsSamplerType(dataType)) {
             throw std::runtime_error("vertex SDK program contains an unsupported sampler");
         }
@@ -570,18 +580,24 @@ void ValidateSamplers(const Ps3CookedShaderProgram& program, const Ps3RsxProgram
         if (!units.insert(sampler.TextureUnit).second) throw std::runtime_error("pixel samplers repeat a physical texture unit");
         if (!generatedNames.insert(sampler.GeneratedName).second) throw std::runtime_error("pixel samplers repeat a generated name");
         std::uint32_t expectedType = 0u;
-        if (sampler.Dimension == "Dim2D") expectedType = 15u;
+        if (sampler.Comparison) {
+            if (sampler.Dimension != "Dim2D" || sampler.ComparisonCgType != "sampler2DSHADOW")
+                throw std::runtime_error("pixel comparison sampler requires exact Dim2D/Cg shadow metadata");
+            expectedType = 255u; // Exact pinned cgcomp code, preserved without rewriting SDK bytes.
+        }
+        else if (!sampler.ComparisonCgType.empty()) throw std::runtime_error("ordinary sampler has comparison metadata");
+        else if (sampler.Dimension == "Dim2D") expectedType = 15u;
         else if (sampler.Dimension == "DimCube") expectedType = 17u;
         else throw std::runtime_error("pixel sampler dimension is outside the supported Dim2D/DimCube subset");
         if (sampler.SdkDataType != expectedType) throw std::runtime_error("pixel sampler SDK type disagrees with its authored dimension");
         const Ps3RsxAttributeEntry* entry = FindAttribute(sdk, sampler.GeneratedName);
         if (entry == nullptr) throw std::runtime_error("pixel sampler generated name is missing from SDK attributes");
-        if (entry->DataType != sampler.SdkDataType || entry->Index != sampler.TextureUnit || !IsSamplerType(entry->DataType)) {
+        if (entry->DataType != sampler.SdkDataType || entry->Index != sampler.TextureUnit || (!IsSamplerType(entry->DataType) && !sampler.Comparison)) {
             throw std::runtime_error("pixel sampler SDK type or physical unit disagrees with its SDK record");
         }
     }
     for (const Ps3RsxAttributeEntry& entry : sdk.Attributes) {
-        if (IsSamplerType(entry.DataType) && generatedNames.count(entry.Name) == 0u) {
+        if ((IsSamplerType(entry.DataType) || entry.DataType == 255u) && generatedNames.count(entry.Name) == 0u) {
             throw std::runtime_error("pixel SDK sampler " + entry.Name + " has no artifact mapping");
         }
     }
@@ -610,7 +626,7 @@ bool Ps3RsxProgramValidator::Validate(const Ps3CookedShaderProgram& program, std
         ValidateBuffers(program.Vertex, "vertex");
         ValidateBuffers(program.Pixel, "pixel");
         const Ps3RsxProgramView vertexSdk = ParseSdkProgram(program.Vertex.Bytecode, true);
-        const Ps3RsxProgramView pixelSdk = ParseSdkProgram(program.Pixel.Bytecode, false);
+        const Ps3RsxProgramView pixelSdk = ParseSdkProgram(program.Pixel.Bytecode, false, &program.PixelSamplers);
         std::unordered_set<std::uint32_t> activeVertexRegisters;
         std::vector<Ps3RsxActiveWriteRange> activePixelWrites;
         ValidateUniforms(program.Vertex, vertexSdk, "vertex", activeVertexRegisters, activePixelWrites);

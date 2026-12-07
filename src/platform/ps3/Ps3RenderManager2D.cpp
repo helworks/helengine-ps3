@@ -1,6 +1,10 @@
 #include "platform/ps3/Ps3RenderManager2D.hpp"
 
 #if defined(HELENGINE_PS3_HAS_GENERATED_CORE)
+#include "RenderCommandList2D.hpp"
+#include "RenderCommand2DType.hpp"
+#include "Batch2DGeometry.hpp"
+#include "Batch2DVertex.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -176,6 +180,40 @@ namespace helengine::ps3 {
     /// Leaves camera replay to the 3D frame coordinator to preserve multi-camera ordering.
     void Ps3RenderManager2D::Draw() {
         if (Disposed) throw std::logic_error("PS3 2D manager Draw called after Dispose");
+    }
+
+    /// Uses the same bounded writer and RSX state reset as scene UI, with a full-target scissor.
+    void Ps3RenderManager2D::DrawDebugBuildIndicator() {
+        auto* commands = BuildDebugBuildIndicatorCommands(static_cast<int32_t>(Video.Width()), static_cast<int32_t>(Video.Height()));
+        if (commands == nullptr) return;
+        EnsureSubmissionObjects();
+        const ::float4 viewport(0, 0, Video.Width(), Video.Height());
+        Writer->ConfigureCamera(::Batch2DCameraProjection::Create(viewport), viewport);
+        for (int32_t index = 0; index < commands->get_Count(); ++index) {
+            ::Batch2DVertex a, b, c, d;
+            ::Batch2DRun run;
+            if (commands->GetCommandType(index) == ::RenderCommand2DType::RoundedRect) {
+                const auto payload = commands->GetRoundedRectPayloadIndex(index);
+                const auto bounds = commands->GetRoundedRectBounds(payload);
+                const auto color = commands->GetRoundedRectFillColor(payload);
+                const ::float4 tint(::RealEvaluation(color.X) / 255, ::RealEvaluation(color.Y) / 255, ::RealEvaluation(color.Z) / 255, ::RealEvaluation(color.W) / 255);
+                ::Batch2DGeometry::CreateRoundedQuad__out11_out12_out13_out14(bounds.X, bounds.Y, bounds.Z, bounds.W, 0, 0, 0, 0,
+                    ::float4(0, 0, 0, 0), tint, tint, a, b, c, d);
+                run = ::Batch2DRun(::Batch2DVariant::RoundedShape, nullptr, 0, 0, Video.Width(), Video.Height());
+            } else if (commands->GetCommandType(index) == ::RenderCommand2DType::GlyphQuad) {
+                const auto payload = commands->GetGlyphQuadPayloadIndex(index);
+                const auto bounds = commands->GetGlyphQuadBounds(payload);
+                const auto color = commands->GetGlyphQuadColor(payload);
+                const ::float4 tint(::RealEvaluation(color.X) / 255, ::RealEvaluation(color.Y) / 255, ::RealEvaluation(color.Z) / 255, ::RealEvaluation(color.W) / 255);
+                ::Batch2DGeometry::CreateQuad__out8_out9_out10_out11(bounds.X, bounds.Y, bounds.Z, bounds.W, 0, 0,
+                    commands->GetGlyphQuadSourceRect(payload), tint, a, b, c, d);
+                run = ::Batch2DRun(::Batch2DVariant::Textured, commands->GetGlyphQuadTexture(payload), 0, 0, Video.Width(), Video.Height());
+            } else {
+                throw std::runtime_error("PS3 debug badge received an unsupported command");
+            }
+            Writer->AppendQuad(run, a, b, c, d);
+        }
+        FlushPending();
     }
 
     /// Creates the shader pair and CPU-only adapters on the first actual camera pass.

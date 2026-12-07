@@ -61,6 +61,12 @@ public:
     /// <summary>Owns a validated native 2D GTF texture without decoding its RSX format, storage layout or mipmaps.</summary>
     bool InitializeGtf2D(Ps3Video& video, const std::uint8_t* bytes, std::size_t byteCount, std::string& error);
 
+    /// Owns a bounded linear D24S8 texture usable as a directional shadow depth surface.
+    bool InitializeDepth2D(Ps3Video& video, std::uint32_t size, std::string& error);
+
+    /// Binds this depth allocation as an offscreen surface and clears it to far depth.
+    bool BeginDepthPass(std::string& error);
+
     /// <summary>Synchronizes submitted RSX work, then updates a checked rectangle of an owned linear RGBA8 2D texture.</summary>
     /// <param name="x">Left edge of the destination rectangle in texels.</param>
     /// <param name="y">Top edge of the destination rectangle in texels.</param>
@@ -93,6 +99,9 @@ public:
     /// <returns>True when cache invalidation and linear-clamp texture state commands are queued.</returns>
     bool BindLinearClamp(std::uint32_t textureUnit, std::string& error);
 
+    /// Binds owned D24S8 so visibility is referenceDepth <= storedDepth.
+    bool BindDepthComparison(std::uint32_t textureUnit, std::string& error);
+
     /// <summary>Waits for submitted work and releases this texture before the video's final drain.</summary>
     /// <param name="error">Receives lifecycle or synchronization detail; failure retains the descriptor and allocation.</param>
     /// <returns>True after retirement; repeated retirement after success is safe and idempotent.</returns>
@@ -116,7 +125,7 @@ private:
     /// <param name="error">Receives a validation failure before any texture command is submitted.</param>
     /// <returns>True when the texture state commands have been queued.</returns>
     bool BindWithFilter(std::uint32_t textureUnit, std::uint32_t filter, const char* operation,
-        bool requireLinear2D, std::string& error);
+        bool requireLinear2D, std::string& error, bool comparison = false);
 
     /// <summary>Releases RSX-local memory and clears its descriptor after lifetime checks have succeeded.</summary>
     void ReleaseOwnedResources();

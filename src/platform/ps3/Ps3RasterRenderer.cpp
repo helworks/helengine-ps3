@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -277,6 +278,18 @@ namespace helengine::ps3 {
                 return false;
             }
         }
+          float boundsMin[3], boundsMax[3];
+          for (u32 vertex = 0; vertex < vertexCount; ++vertex) {
+              for (u32 axis = 0; axis < 3; ++axis) {
+                  const float value = vertices[vertex].Position[axis];
+                  if (!std::isfinite(value)) {
+                      std::printf("PS3_MESH_ERROR stage=upload reason=nonfinite-position\n");
+                      return false;
+                  }
+                  boundsMin[axis] = vertex == 0 ? value : std::min(boundsMin[axis], value);
+                  boundsMax[axis] = vertex == 0 ? value : std::max(boundsMax[axis], value);
+              }
+          }
         // Reserve bookkeeping before acquiring GPU memory, so publication cannot allocate.
         UploadedMeshes.reserve(UploadedMeshes.size() + 1);
         const u32 vertexBytes = vertexCount * static_cast<u32>(sizeof(Ps3Vertex));
@@ -309,6 +322,9 @@ namespace helengine::ps3 {
         std::memcpy(vertexBuffer, vertices, vertexBytes);
         std::memcpy(indexBuffer, indices, indexBytes);
         buffers = Ps3MeshBuffers{ vertexBuffer, vertexOffset, indexBuffer, indexOffset, indexCount, uses32BitIndices, vertexBytes + indexBytes };
+          std::copy(boundsMin, boundsMin + 3, buffers.BoundsMin);
+          std::copy(boundsMax, boundsMax + 3, buffers.BoundsMax);
+          buffers.HasBounds = true;
         UploadedMeshes.push_back(buffers);
         OwnedBytesValue += buffers.OwnedBytes;
         std::printf("PS3_MESH_UPLOADED vertices=%u indices=%u indexBits=%u bytes=%u\n", vertexCount, indexCount, uses32BitIndices ? 32u : 16u, buffers.OwnedBytes);
@@ -394,6 +410,32 @@ namespace helengine::ps3 {
     }
 
     /// Resolves the entire CPU binding contract before emitting authored draw commands.
+    bool Ps3RasterRenderer::BeginDirectionalShadowPass(std::string& error) {
+        error.clear();
+        if (!Initialized || VideoValue == nullptr || VideoValue->Context() == nullptr || DirectionalShadowPassActive) {
+            error = "directional shadow requires live idle raster owner"; return false;
+        }
+        if (DirectionalShadowTexture == nullptr) {
+            auto texture = std::make_unique<Ps3AuthoredTexture>();
+            if (!texture->InitializeDepth2D(*VideoValue, 512u, error)) return false;
+            DirectionalShadowTexture = std::move(texture);
+        }
+        if (!DirectionalShadowTexture->BeginDepthPass(error)) return false;
+        DirectionalShadowPassActive = true;
+        return true;
+    }
+
+    bool Ps3RasterRenderer::EndDirectionalShadowPass(std::string& error) {
+        error.clear();
+        if (!DirectionalShadowPassActive || VideoValue == nullptr || !VideoValue->WaitForSubmittedWork()) {
+            error = "directional shadow GPU work did not complete; allocations retained"; return false;
+        }
+        if (!VideoValue->RestoreDisplayTarget()) { error = "directional shadow display target restore failed"; return false; }
+        rsxInvalidateTextureCache(ContextValue, GCM_INVALIDATE_TEXTURE);
+        DirectionalShadowPassActive = false;
+        return true;
+    }
+
     bool Ps3RasterRenderer::DrawAuthored(const Ps3MeshBuffers& buffers,
         const Ps3RuntimeMaterial& material, const Ps3StandardDrawData& draw, std::string& error) {
         error.clear();
@@ -420,7 +462,9 @@ namespace helengine::ps3 {
             draw.BaseColor[0] != static_cast<float>(material.Material.BaseColorR) / 255.0f ||
             draw.BaseColor[1] != static_cast<float>(material.Material.BaseColorG) / 255.0f ||
             draw.BaseColor[2] != static_cast<float>(material.Material.BaseColorB) / 255.0f ||
-            draw.BaseColor[3] != static_cast<float>(material.Material.BaseColorA) / 255.0f) {
+            draw.BaseColor[3] != static_cast<float>(material.Material.BaseColorA) / 255.0f ||
+            draw.Roughness != material.Material.Roughness || draw.Metallic != material.Material.Metallic ||
+            draw.Specular != material.Material.Specular || draw.ReceivesShadows != material.Material.ReceivesShadows) {
             error = "authored draw does not preserve P3MT color/surface flags";
             return false;
         }
@@ -441,6 +485,10 @@ namespace helengine::ps3 {
         std::vector<Ps3AuthoredTexture*> samplerTextures;
         samplerTextures.reserve(program.PixelSamplers.size());
         for (const auto& sampler : program.PixelSamplers) {
+            if (sampler.Comparison && !(sampler.TextureName == "shadowAtlasTexture" && sampler.TextureBinding == 1u
+                && sampler.SamplerName == "shadowAtlasSampler" && sampler.SamplerBinding == 1u && sampler.Dimension == "Dim2D")) {
+                error = "comparison sampler is outside the supported directional atlas contract"; return false;
+            }
             Ps3AuthoredTexture* texture = nullptr;
             if (sampler.TextureName == "DiffuseTexture" && sampler.TextureBinding == 0 &&
                 sampler.SamplerName == "DiffuseTextureSampler" && sampler.SamplerBinding == 0 &&
@@ -453,7 +501,8 @@ namespace helengine::ps3 {
                 sampler.Dimension == "Dim2D") texture = material.EmissiveTexture;
             else if (sampler.TextureName == "shadowAtlasTexture" && sampler.TextureBinding == 1 &&
                 sampler.SamplerName == "shadowAtlasSampler" && sampler.SamplerBinding == 1 &&
-                sampler.Dimension == "Dim2D") texture = material.ShadowAtlasTexture;
+                sampler.Dimension == "Dim2D") texture = draw.HasDirectionalShadow && !DirectionalShadowPassActive
+                    ? DirectionalShadowTexture.get() : material.ShadowAtlasTexture;
             else if (sampler.SamplerName == "pointShadowSampler" && sampler.SamplerBinding == 2 &&
                 sampler.Dimension == "DimCube" && sampler.TextureBinding >= 2 && sampler.TextureBinding <= 5 &&
                 sampler.TextureName == "pointShadowTexture" + std::to_string(sampler.TextureBinding - 2))
@@ -493,7 +542,11 @@ namespace helengine::ps3 {
                 pixelValues[index].data(), pixelCounts[index], error)) return false;
         }
         for (std::size_t index = 0; index < samplerTextures.size(); ++index) {
-            if (!samplerTextures[index]->Bind(program.PixelSamplers[index].TextureUnit, error)) return false;
+            const auto& sampler = program.PixelSamplers[index];
+            const bool activeComparison = sampler.Comparison && draw.HasDirectionalShadow && !DirectionalShadowPassActive;
+            if (activeComparison) {
+                if (!samplerTextures[index]->BindDepthComparison(sampler.TextureUnit, error)) return false;
+            } else if (!samplerTextures[index]->Bind(sampler.TextureUnit, error)) return false;
         }
         if (!material.Program->FinishUniformUpdates(error)) return false;
         rsxSetDepthTestEnable(ContextValue, GCM_TRUE);
@@ -588,6 +641,13 @@ namespace helengine::ps3 {
         }
         const unsigned ownedBytesBefore = OwnedBytes();
 #if defined(HELENGINE_PS3_HAS_GENERATED_CORE)
+        if (DirectionalShadowTexture != nullptr) {
+            std::string error;
+            if (!DirectionalShadowTexture->ShutdownAfterDrain(error)) {
+                std::printf("PS3_RENDERER_ERROR stage=shadow-shutdown reason=%s\n", error.c_str()); return;
+            }
+            DirectionalShadowTexture.reset();
+        }
         for (auto& cache : ContentCaches) {
             std::string error;
             if (!cache->ShutdownAfterDrain(error)) {
@@ -659,6 +719,7 @@ namespace helengine::ps3 {
         std::size_t bytes = OwnedBytesValue;
 #if defined(HELENGINE_PS3_HAS_GENERATED_CORE)
         for (const auto& cache : ContentCaches) AddOwnedGpuBytes(bytes, cache->OwnedGpuBytes());
+        if (DirectionalShadowTexture != nullptr) AddOwnedGpuBytes(bytes, DirectionalShadowTexture->OwnedGpuBytes());
         if (Batch2DResourcesValue != nullptr) AddOwnedGpuBytes(bytes, Batch2DResourcesValue->OwnedGpuBytes());
         if (Batch2DRendererValue != nullptr) AddOwnedGpuBytes(bytes, Batch2DRendererValue->OwnedGpuBytes());
         for (const auto& programs : Batch2DProgramSets) AddOwnedGpuBytes(bytes, programs->OwnedGpuBytes());

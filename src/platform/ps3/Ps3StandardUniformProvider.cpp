@@ -70,6 +70,7 @@ bool Ps3StandardUniformProvider::Resolve(const Ps3CookedShaderUniform& uniform,
     float firstValue = 0.0f;
     bool hasFirstValue = false;
     bool knownMember = false;
+    const bool shadowEnabled = draw.Lit && draw.HasDirectionalLight && draw.ReceivesShadows && draw.HasDirectionalShadow;
 
     if (uniform.BufferName == "TransformBuffer") {
         if (uniform.MemberPath == "world") {
@@ -92,6 +93,8 @@ bool Ps3StandardUniformProvider::Resolve(const Ps3CookedShaderUniform& uniform,
             sourceCount = 4u;
             knownMember = true;
         } else if (uniform.MemberPath == "materialFlags") {
+            firstValue = draw.ReceivesShadows ? 1.0f : 0.0f;
+            hasFirstValue = true;
             knownMember = true;
         }
     } else if (uniform.BufferName == "ForwardLightBuffer") {
@@ -136,6 +139,24 @@ bool Ps3StandardUniformProvider::Resolve(const Ps3CookedShaderUniform& uniform,
         }
     } else if (uniform.BufferName == "ShadowBuffer") {
         if (uniform.MemberPath == "shadowMetadata") {
+            firstValue = shadowEnabled ? 1.0f : 0.0f;
+            hasFirstValue = true;
+            knownMember = true;
+        } else if (uniform.MemberPath == "shadowLight0AtlasRect") {
+            if (shadowEnabled) resolved[2] = resolved[3] = 1.0f;
+            knownMember = true;
+        } else if (uniform.MemberPath == "shadowLight0Metadata") {
+            if (shadowEnabled) {
+                if (!std::isfinite(draw.ShadowStrength) || draw.ShadowStrength < 0.0f || draw.ShadowStrength > 1.0f)
+                    return Fail(uniform, "shadow strength must be finite and within [0,1]", error);
+                resolved[0] = 1.0f;
+                resolved[1] = draw.ShadowStrength;
+            }
+            knownMember = true;
+        } else if (uniform.MemberPath == "shadowLight0WorldToShadowClip" && shadowEnabled) {
+            valueCount = 16u;
+            source = draw.WorldToShadowClip.Values;
+            sourceCount = 16u;
             knownMember = true;
         } else {
             const char* const zeroMembers[] = {
@@ -169,13 +190,15 @@ bool Ps3StandardUniformProvider::Resolve(const Ps3CookedShaderUniform& uniform,
         sourceCount = 4u;
         knownMember = true;
     } else if (uniform.BufferName == "RoughnessBuffer" && uniform.MemberPath == "roughnessValue") {
-        firstValue = 0.4f;
+        firstValue = draw.Roughness;
         hasFirstValue = true;
         knownMember = true;
     } else if (uniform.BufferName == "MetallicBuffer" && uniform.MemberPath == "metallicValue") {
+        firstValue = draw.Metallic;
+        hasFirstValue = true;
         knownMember = true;
     } else if (uniform.BufferName == "SpecularBuffer" && uniform.MemberPath == "specularValue") {
-        firstValue = 0.5f;
+        firstValue = draw.Specular;
         hasFirstValue = true;
         knownMember = true;
     } else if (uniform.BufferName == "EmissiveColorBuffer" && uniform.MemberPath == "emissiveColorValue") {
@@ -210,6 +233,8 @@ bool Ps3StandardUniformProvider::Resolve(const Ps3CookedShaderUniform& uniform,
         return Fail(uniform, "declared byte size is too small for the standard float value", error);
     }
     if (source != nullptr && !ValidateFiniteSource(uniform, source, sourceCount, error)) return false;
+    if (hasFirstValue && (!std::isfinite(firstValue) || firstValue < 0.0f || firstValue > 1.0f))
+        return Fail(uniform, "material scalar must be finite and within [0,1]", error);
     if (values == nullptr) return Fail(uniform, "destination pointer is null", error);
     if (capacity < valueCount) return Fail(uniform, "destination capacity is too small", error);
 

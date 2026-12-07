@@ -2,6 +2,8 @@
 
 #include "Ps3ArtifactReadUtilities.hpp"
 
+#include <cmath>
+#include <cstring>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -112,9 +114,28 @@ void ValidateTextureRelativePath(const std::string& path, const char* resource) 
     ValidateTextureSegment(path.substr(segmentStart), resource);
 }
 
+/// <summary>Validates one physical surface scalar, including caller-owned DTO values.</summary>
+void ValidateSurfaceScalar(float value, const char* name) {
+    if (!std::isfinite(value) || value < 0.0f || value > 1.0f)
+        throw std::runtime_error(std::string(name) + " must be finite and in [0,1]");
+}
+
+/// <summary>Decodes IEEE754 binary32 from the envelope's big-endian bit pattern.</summary>
+float ReadSurfaceScalar(const std::uint8_t* data, std::size_t size, std::size_t& cursor, const char* name) {
+    const std::uint32_t bits = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, name);
+    float value;
+    static_assert(sizeof(value) == sizeof(bits), "P3MT requires IEEE754 binary32");
+    std::memcpy(&value, &bits, sizeof(value));
+    ValidateSurfaceScalar(value, name);
+    return value;
+}
+
 /// <summary>Checks every fixed schema identity and caller-owned value that could bypass the P3MT reader.</summary>
 /// <param name="material">Material values that must still satisfy the fixed standard contract.</param>
 void ValidateFixedMaterialContract(const Ps3CookedMaterial& material) {
+    ValidateSurfaceScalar(material.Roughness, "roughness");
+    ValidateSurfaceScalar(material.Metallic, "metallic");
+    ValidateSurfaceScalar(material.Specular, "specular");
     ValidateRequiredText(material.MaterialAssetId, "material asset id");
     RequireFixedValue(material.RendererFamilyId, StandardRendererFamilyId, "renderer family id");
     RequireFixedValue(material.ShaderAssetId, StandardShaderAssetId, "shader asset id");
@@ -155,7 +176,7 @@ bool Ps3MaterialArtifactReader::Read(
 
         std::size_t cursor = 4u;
         const std::uint32_t version = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "P3MT version");
-        if (version != 1u) throw std::runtime_error("P3MT version is unsupported");
+        if (version != 1u && version != 2u) throw std::runtime_error("P3MT version is unsupported");
         const std::uint32_t totalLength = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "P3MT total length");
         if (static_cast<std::size_t>(totalLength) != size) {
             throw std::runtime_error("P3MT total length does not match the exact input size");
@@ -184,6 +205,15 @@ bool Ps3MaterialArtifactReader::Read(
         candidate.DiffuseTextureRelativePath = Ps3ArtifactReadUtilities::ReadString(
             data, size, cursor, "diffuse texture relative path", true);
         ValidateTextureRelativePath(candidate.DiffuseTextureRelativePath, "diffuse texture relative path");
+        if (version == 2u) {
+            candidate.Roughness = ReadSurfaceScalar(data, size, cursor, "roughness");
+            candidate.Metallic = ReadSurfaceScalar(data, size, cursor, "metallic");
+            candidate.Specular = ReadSurfaceScalar(data, size, cursor, "specular");
+            const std::uint32_t shadowFlags = Ps3ArtifactReadUtilities::ReadU32(data, size, cursor, "shadow flags");
+            if ((shadowFlags & ~3u) != 0u) throw std::runtime_error("shadow flags contain unsupported bits");
+            candidate.CastsShadows = (shadowFlags & 1u) != 0u;
+            candidate.ReceivesShadows = (shadowFlags & 2u) != 0u;
+        }
         if (cursor != size) throw std::runtime_error("P3MT contains trailing bytes");
 
         ValidateFixedMaterialContract(candidate);

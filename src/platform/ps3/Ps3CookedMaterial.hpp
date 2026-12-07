@@ -45,6 +45,13 @@ struct Ps3CookedMaterial {
 
     /// <summary>Optional validated content-relative diffuse texture path; empty selects white.</summary>
     std::string DiffuseTextureRelativePath;
+
+    /// <summary>Physical standard-surface values; defaults preserve version-one rendering.</summary>
+    float Roughness = 0.4f;
+    float Metallic = 0.0f;
+    float Specular = 0.5f;
+    bool CastsShadows = true;
+    bool ReceivesShadows = true;
 };
 
 } // namespace helengine::ps3
