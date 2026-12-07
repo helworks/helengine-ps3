@@ -5,7 +5,7 @@ using helengine;
 
 namespace helengine.ps3.builder;
 
-/// <summary>Serializes a validated shader pair into the deterministic, bounded P3SP version 1 format.</summary>
+/// <summary>Serializes a validated shader pair into the deterministic, bounded P3SP format; v1 remains unchanged and v2 adds explicit comparison metadata.</summary>
 public static class Ps3ShaderArtifactWriter {
     /// <summary>Maximum number of bytes in an encoded artifact string.</summary>
     public const int MaximumStringBytes = 65536;
@@ -25,7 +25,7 @@ public static class Ps3ShaderArtifactWriter {
     /// <param name="vertexEntryPoint">Required vertex entry point.</param>
     /// <param name="pixelEntryPoint">Required pixel entry point.</param>
     /// <param name="pair">Validated immutable programs, translations and binding map.</param>
-    /// <returns>A new byte array containing one complete P3SP version 1 artifact.</returns>
+    /// <returns>A new byte array containing one complete P3SP artifact, using v2 only for comparison samplers.</returns>
     public static byte[] Write(Ps3ShaderArtifactIdentity identity, string sourceHash, string vertexEntryPoint,
         string pixelEntryPoint, Ps3ShaderProgramPair pair) {
         ArgumentNullException.ThrowIfNull(identity);
@@ -37,7 +37,8 @@ public static class Ps3ShaderArtifactWriter {
 
         using MemoryStream stream = new();
         WriteBytes(stream, [0x50, 0x33, 0x53, 0x50]);
-        WriteU32(stream, 1);
+        bool comparisonFormat = pair.Bindings.Samplers.Any(sampler => sampler.SourceSampler.Comparison);
+        WriteU32(stream, comparisonFormat ? 2u : 1u);
         WriteU32(stream, 0);
         WriteText(stream, identity, identity.ShaderAssetId, "shaderAssetId");
         WriteText(stream, identity, identity.VertexProgramName, "vertexProgramName");
@@ -51,6 +52,13 @@ public static class Ps3ShaderArtifactWriter {
         foreach (Ps3ShaderAttributeBinding attribute in pair.Bindings.Attributes) WriteAttribute(stream, identity, attribute);
         WriteU32(stream, Count(pair.Bindings.Samplers.Count, identity, "pixel samplers"));
         foreach (Ps3ShaderSamplerMapEntry sampler in pair.Bindings.Samplers) WriteSampler(stream, identity, sampler);
+        if (comparisonFormat) {
+            foreach (Ps3ShaderSamplerMapEntry sampler in pair.Bindings.Samplers) {
+                WriteU32(stream, sampler.SourceSampler.Comparison ? 1u : 0u);
+                if (sampler.SourceSampler.Comparison) WriteText(stream, identity, "sampler2DSHADOW", "pixel comparison Cg token");
+                else WriteU32(stream, 0u);
+            }
+        }
 
         uint totalLength = checked((uint)stream.Length);
         BinaryPrimitives.WriteUInt32BigEndian(stream.GetBuffer().AsSpan(8, 4), totalLength);
@@ -98,6 +106,17 @@ public static class Ps3ShaderArtifactWriter {
         if (pair.VertexTranslation.Samplers.Count != 0) throw Invalid(identity, "vertex samplers", "are not supported by artifact version 1");
         ValidateAttributes(identity, pair.Bindings.Attributes);
         ValidateSamplers(identity, pair.Bindings.Samplers);
+        if (pair.Bindings.Samplers.Any(sampler => sampler.SourceSampler.Comparison)) {
+            // Reconcile the original SDK bytes and Cg dump again at the serialization boundary.
+            Ps3RsxProgram actual = Ps3RsxProgramReader.Read(ShaderStage.Pixel, pair.Pixel.Bytecode,
+                pair.Pixel.Assembly, pair.Pixel.ToolchainIdentity);
+            foreach (Ps3ShaderSamplerMapEntry sampler in pair.Bindings.Samplers.Where(item => item.SourceSampler.Comparison)) {
+                if (!actual.Parameters.Any(parameter => parameter.Category == Ps3RsxParameterCategory.Sampler
+                    && parameter.Name == sampler.GeneratedName && parameter.DataType == Ps3RsxDataType.Unknown
+                    && parameter.HardwareIndex == sampler.TextureUnit))
+                    throw Invalid(identity, "comparison sampler", "has no exact original SDK/Cg proof");
+            }
+        }
     }
 
     /// <summary>Validates stage uniform buffers and rejects duplicated authored names or bindings.</summary>
@@ -201,6 +220,10 @@ public static class Ps3ShaderArtifactWriter {
             if (sampler.GeneratedName != parameter.Name || source.GeneratedName != parameter.Name || sampler.TextureUnit != parameter.HardwareIndex.Value) {
                 throw Invalid(identity, resource, "generated name or texture unit does not match its SDK parameter");
             }
+            if (source.Comparison && (source.Dimension != "Dim2D" || parameter.DataType != Ps3RsxDataType.Unknown))
+                throw Invalid(identity, resource, "comparison requires Dim2D and the preserved pinned SDK UNKNOWN code");
+            if (!source.Comparison && parameter.DataType == Ps3RsxDataType.Unknown)
+                throw Invalid(identity, resource, "ordinary sampler cannot use SDK UNKNOWN");
             if (!units.Add(sampler.TextureUnit)) throw Invalid(identity, resource, "duplicates a pixel texture unit");
         }
     }

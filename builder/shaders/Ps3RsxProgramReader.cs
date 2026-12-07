@@ -59,7 +59,7 @@ public static class Ps3RsxProgramReader {
             throw new InvalidDataException("RSX attribute, constant and microcode sections overlap or are out of order.");
         }
 
-        List<Ps3RsxParameter> parameters = ReadAttributeParameters(stage, bytecode, attributeOffset, attributeCount);
+        List<Ps3RsxParameter> parameters = ReadAttributeParameters(stage, bytecode, attributeOffset, attributeCount, Ps3CgDumpReader.Read(stage, assembly));
         parameters.AddRange(ReadConstantParameters(stage, bytecode, constantOffset, constantCount, attributeOffset, attributeEnd, microcodeOffset, microcodeLength));
         ValidateUniqueParameterNames(parameters);
         ValidateAssembly(stage, assembly, parameters);
@@ -87,7 +87,7 @@ public static class Ps3RsxProgramReader {
     /// <param name="attributeOffset">Validated attribute table offset.</param>
     /// <param name="attributeCount">Validated attribute record count.</param>
     /// <returns>Attribute and sampler records in SDK table order.</returns>
-    static List<Ps3RsxParameter> ReadAttributeParameters(ShaderStage stage, byte[] bytecode, uint attributeOffset, uint attributeCount) {
+    static List<Ps3RsxParameter> ReadAttributeParameters(ShaderStage stage, byte[] bytecode, uint attributeOffset, uint attributeCount, IReadOnlyList<Ps3CgDumpVariable> variables) {
         List<Ps3RsxParameter> parameters = new();
         for (uint ordinal = 0; ordinal < attributeCount; ordinal++) {
             int recordOffset = checked((int)((ulong)attributeOffset + (ulong)ordinal * AttributeRecordSize));
@@ -95,7 +95,17 @@ public static class Ps3RsxProgramReader {
             if (string.IsNullOrWhiteSpace(name)) throw new InvalidDataException("SDK attribute record must have a nonempty compiler name.");
             uint index = ReadUInt32(bytecode, recordOffset + 4);
             Ps3RsxDataType dataType = (Ps3RsxDataType)bytecode[recordOffset + 8];
-            Ps3RsxParameterCategory category = IsSampler(dataType) ? Ps3RsxParameterCategory.Sampler : Ps3RsxParameterCategory.Attribute;
+            // The pinned cgcomp preserves sampler2DSHADOW as SDK UNKNOWN (0xff).
+            // Only an exact active pixel Cg shadow declaration with a texture-unit binding
+            // can establish this category; UNKNOWN is never promoted by its generated name.
+            bool comparisonSampler = dataType == Ps3RsxDataType.Unknown && stage == ShaderStage.Pixel
+                && variables.Count(variable => variable.IsActive && variable.Name == name
+                    && variable.TypeToken == "sampler2DSHADOW" && variable.SemanticBinding.Length == 0
+                    && variable.HardwareBinding.StartsWith("texunit ", StringComparison.Ordinal)) == 1;
+            if (dataType == Ps3RsxDataType.Unknown && !comparisonSampler)
+                throw new InvalidDataException($"SDK UNKNOWN parameter '{name}' has no exact pixel comparison-sampler declaration.");
+            Ps3RsxParameterCategory category = IsSampler(dataType) || comparisonSampler
+                ? Ps3RsxParameterCategory.Sampler : Ps3RsxParameterCategory.Attribute;
             parameters.Add(new Ps3RsxParameter(name, category, index, 1, dataType, Array.Empty<Ps3RsxConstantElement>()));
         }
         return parameters;

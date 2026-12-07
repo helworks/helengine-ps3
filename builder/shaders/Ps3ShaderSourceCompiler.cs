@@ -151,14 +151,13 @@ public sealed class Ps3ShaderSourceCompiler {
         return Path.Combine(assemblyDirectory, "runtimes", runtimeIdentifier, "native", fileName);
     }
 
-    /// <summary>Reflects compiler metadata, assigns stable names, and emits legacy GLSL without source rewriting.</summary>
+    /// <summary>Reflects compiler metadata, assigns stable names, and emits legacy GLSL with Cg-compatible declarations.</summary>
     /// <param name="spirv">Frontend output.</param>
     /// <param name="request">Entry point and execution stage.</param>
     /// <param name="dependencies">Active dependencies copied from the include session before disposal.</param>
     /// <returns>Generated source and immutable metadata translation.</returns>
     unsafe Ps3ShaderTranslation EmitGlsl(byte[] spirv, ShaderCompileRequest request, IReadOnlyList<Ps3ShaderSourceDependency> dependencies) {
-        string library = ResolveSpirvCrossLibraryPath(typeof(Ps3ShaderSourceCompiler).Assembly.Location);
-        if (!File.Exists(library)) throw new FileNotFoundException("Packaged SPIRV-Cross library is missing.", library);
+        string library = Ps3ShaderNativeLibraries.Shared.SpirvCross;
         using Cross api = new(Cross.CreateDefaultContext([library]));
         Context* context = null;
         Check(api, context, api.ContextCreate(&context));
@@ -184,12 +183,32 @@ public sealed class Ps3ShaderSourceCompiler {
             byte* source = null;
             Check(api, context, api.CompilerCompile(compiler, &source));
             string glslSource = Marshal.PtrToStringUTF8((IntPtr)source) ?? throw new InvalidOperationException("SPIRV-Cross returned no GLSL source.");
+            glslSource = AdaptGlslForCg(request.Stage, glslSource);
             return new Ps3ShaderTranslation(request.Stage, glslSource, reflection.InputBuiltIns, reflection.OutputBuiltIns,
                 reflection.Inputs, reflection.Outputs,
                 reflection.UniformMembers, reflection.Samplers, dependencies, reflection.UniformBuffers);
         } finally {
             if (context != null) api.ContextDestroy(context);
         }
+    }
+
+    /// <summary>Omits only the declaration rejected by Cg's fp40 GLSL frontend, whose explicit LOD builtins already emit TXL.</summary>
+    /// <param name="stage">Only pixel output needs this declaration compatibility adjustment.</param>
+    /// <param name="source">Unmodified SPIRV-Cross GLSL; all operations, names and line endings are retained.</param>
+    /// <returns>GLSL with the exact unsupported declaration blanked, preserving its line number and every other character.</returns>
+    internal static string AdaptGlslForCg(ShaderStage stage, string source) {
+        ArgumentNullException.ThrowIfNull(source);
+        if (stage != ShaderStage.Pixel) return source;
+        const string declaration = "#extension GL_ARB_shader_texture_lod : require";
+        string[] lines = source.Split('\n');
+        bool changed = false;
+        for (int index = 0; index < lines.Length; index++) {
+            if (lines[index] == declaration || lines[index] == declaration + "\r") {
+                lines[index] = lines[index].EndsWith('\r') ? "\r" : string.Empty;
+                changed = true;
+            }
+        }
+        return changed ? string.Join('\n', lines) : source;
     }
 
     /// <summary>Propagates compiler diagnostics instead of continuing with incomplete intermediate output.</summary>

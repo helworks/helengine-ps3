@@ -62,7 +62,12 @@ public static class Ps3PlatformDefinitionFactory {
                 // Standard materials receive scene lighting unless the platform material explicitly requests Unlit.
                 new(Ps3MaterialSchemaIds.LightingModeFieldId, "Lighting", PlatformMaterialFieldKind.Choice, Ps3MaterialSchemaIds.LightingLitValue, true, [Ps3MaterialSchemaIds.LightingLitValue, Ps3MaterialSchemaIds.LightingUnlitValue]),
                 new(Ps3MaterialSchemaIds.DoubleSidedFieldId, "Double Sided", PlatformMaterialFieldKind.Boolean, "false", true, []),
-                new(Ps3MaterialSchemaIds.VertexColorModeFieldId, "Vertex Color", PlatformMaterialFieldKind.Choice, Ps3MaterialSchemaIds.VertexColorIgnoreValue, true, [Ps3MaterialSchemaIds.VertexColorModulateValue, Ps3MaterialSchemaIds.VertexColorIgnoreValue])
+                new(Ps3MaterialSchemaIds.VertexColorModeFieldId, "Vertex Color", PlatformMaterialFieldKind.Choice, Ps3MaterialSchemaIds.VertexColorIgnoreValue, true, [Ps3MaterialSchemaIds.VertexColorModulateValue, Ps3MaterialSchemaIds.VertexColorIgnoreValue]),
+                new(Ps3MaterialSchemaIds.RoughnessFieldId, "Roughness", PlatformMaterialFieldKind.Number, "0.4", true, []),
+                new(Ps3MaterialSchemaIds.MetallicFieldId, "Metallic", PlatformMaterialFieldKind.Number, "0", true, []),
+                new(Ps3MaterialSchemaIds.SpecularFieldId, "Specular", PlatformMaterialFieldKind.Number, "0.5", true, []),
+                new(Ps3MaterialSchemaIds.CastsShadowFieldId, "Casts Shadow", PlatformMaterialFieldKind.Boolean, "true", true, []),
+                new(Ps3MaterialSchemaIds.ReceivesShadowFieldId, "Receives Shadow", PlatformMaterialFieldKind.Boolean, "true", true, [])
             ]);
 
         PlatformBuildProfileDefinition[] profiles = [

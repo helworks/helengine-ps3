@@ -43,7 +43,7 @@ public sealed class Ps3ShaderTranslation {
     /// <summary>Gets the compiled vertex or pixel stage.</summary>
     public ShaderStage Stage { get; }
 
-    /// <summary>Gets the SPIRV-Cross-generated GLSL source without post-emission rewriting.</summary>
+    /// <summary>Gets SPIRV-Cross GLSL with only the PS3 Cg declaration adjustment; sampling operations and reflected names remain unchanged.</summary>
     public string GlslSource { get; }
 
     /// <summary>Gets the copied official SPIR-V built-in names consumed by this stage.</summary>

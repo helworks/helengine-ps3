@@ -17,7 +17,7 @@ public static class Ps3MaterialArtifactWriter {
     /// <summary>Fourth literal byte of the P3MT envelope magic.</summary>
     const byte MagicT = 84;
 
-    /// <summary>Version written into every material envelope.</summary>
+    /// <summary>Version written by the compatibility overload.</summary>
     const uint EnvelopeVersion = 1;
 
     /// <summary>Maximum accepted size of one UTF-8 string in the envelope.</summary>
@@ -126,6 +126,34 @@ public static class Ps3MaterialArtifactWriter {
                 $"P3MT writer produced {offset} bytes for a {envelope.Length}-byte envelope.");
         }
         return envelope;
+    }
+
+    /// <summary>Writes version two with finite physical surface values and explicit shadow choices.</summary>
+    public static byte[] Write(string materialAssetId, byte red, byte green, byte blue, byte alpha,
+        bool lit, bool doubleSided, bool useVertexColor, string diffuseTextureRelativePath,
+        float roughness, float metallic, float specular, bool castsShadows, bool receivesShadows) {
+        ValidateScalar(roughness, nameof(roughness));
+        ValidateScalar(metallic, nameof(metallic));
+        ValidateScalar(specular, nameof(specular));
+        byte[] legacy = Write(materialAssetId, red, green, blue, alpha, lit, doubleSided, useVertexColor, diffuseTextureRelativePath);
+        int length = checked(legacy.Length + 16);
+        if (length > MaximumEnvelopeBytes) throw new ArgumentException("P3MT version two exceeds the envelope limit.", nameof(diffuseTextureRelativePath));
+        byte[] envelope = new byte[length];
+        legacy.CopyTo(envelope, 0);
+        BinaryPrimitives.WriteUInt32BigEndian(envelope.AsSpan(4, 4), 2u);
+        BinaryPrimitives.WriteUInt32BigEndian(envelope.AsSpan(8, 4), checked((uint)length));
+        int offset = legacy.Length;
+        BinaryPrimitives.WriteSingleBigEndian(envelope.AsSpan(offset, 4), roughness); offset += 4;
+        BinaryPrimitives.WriteSingleBigEndian(envelope.AsSpan(offset, 4), metallic); offset += 4;
+        BinaryPrimitives.WriteSingleBigEndian(envelope.AsSpan(offset, 4), specular); offset += 4;
+        WriteUInt32(envelope, ref offset, (castsShadows ? 1u : 0u) | (receivesShadows ? 2u : 0u));
+        return envelope;
+    }
+
+    /// <summary>Rejects invalid physical values before creating an artifact.</summary>
+    static void ValidateScalar(float value, string name) {
+        if (!float.IsFinite(value) || value < 0f || value > 1f)
+            throw new ArgumentOutOfRangeException(name, "P3MT surface values must be finite and in [0,1].");
     }
 
     /// <summary>Encodes one required nonblank string using strict UTF-8 and the P3MT byte bound.</summary>

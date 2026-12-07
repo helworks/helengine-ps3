@@ -9,7 +9,8 @@ public sealed class Ps3ShaderSamplerBinding {
     /// <param name="samplerBinding">SPIR-V sampler binding.</param>
     /// <param name="generatedName">Stable generated combined-sampler identifier.</param>
     /// <param name="dimension">SPIR-V image dimension name.</param>
-    public Ps3ShaderSamplerBinding(string textureName, uint textureBinding, string samplerName, uint samplerBinding, string generatedName, string dimension) {
+    /// <param name="comparison">True only for the compiler-reflected depth-comparison image type.</param>
+    public Ps3ShaderSamplerBinding(string textureName, uint textureBinding, string samplerName, uint samplerBinding, string generatedName, string dimension, bool comparison = false) {
         if (string.IsNullOrWhiteSpace(textureName)) throw new ArgumentException("Texture name must be provided.", nameof(textureName));
         if (string.IsNullOrWhiteSpace(samplerName)) throw new ArgumentException("Sampler name must be provided.", nameof(samplerName));
         if (string.IsNullOrWhiteSpace(generatedName)) throw new ArgumentException("Generated combined-sampler name must be provided.", nameof(generatedName));
@@ -20,6 +21,7 @@ public sealed class Ps3ShaderSamplerBinding {
         SamplerBinding = samplerBinding;
         GeneratedName = generatedName;
         Dimension = dimension;
+        Comparison = comparison;
     }
 
     /// <summary>Gets the authored texture resource name.</summary>
@@ -39,4 +41,7 @@ public sealed class Ps3ShaderSamplerBinding {
 
     /// <summary>Gets the image dimensionality reported by SPIRV-Cross.</summary>
     public string Dimension { get; }
+
+    /// <summary>True only when SPIR-V declares this image as a depth-comparison image.</summary>
+    public bool Comparison { get; }
 }

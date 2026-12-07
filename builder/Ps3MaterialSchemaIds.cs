@@ -23,6 +23,17 @@ public static class Ps3MaterialSchemaIds {
     /// <summary>Authored vertex-color mode field identifier.</summary>
     public const string VertexColorModeFieldId = "vertex-color-mode";
 
+    /// <summary>Authored roughness scalar field identifier.</summary>
+    public const string RoughnessFieldId = "roughness";
+    /// <summary>Authored metallic scalar field identifier.</summary>
+    public const string MetallicFieldId = "metallic";
+    /// <summary>Authored specular scalar field identifier.</summary>
+    public const string SpecularFieldId = "specular";
+    /// <summary>Authored shadow-casting choice field identifier.</summary>
+    public const string CastsShadowFieldId = "casts-shadow";
+    /// <summary>Authored shadow-receiving choice field identifier.</summary>
+    public const string ReceivesShadowFieldId = "receives-shadow";
+
     /// <summary>Authored lighting choice that shades the surface with scene lights.</summary>
     public const string LightingLitValue = "lit";
 

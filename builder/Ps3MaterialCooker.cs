@@ -64,6 +64,12 @@ public sealed class Ps3MaterialCooker {
         bool doubleSided = ParseBoolean(doubleSidedMode, Ps3MaterialSchemaIds.DoubleSidedFieldId);
         ParseColor(baseColorValue, out byte red, out byte green, out byte blue, out byte alpha);
 
+        float roughness = ParseScalar(Resolve(fields, Ps3MaterialSchemaIds.RoughnessFieldId, "0.4"), Ps3MaterialSchemaIds.RoughnessFieldId);
+        float metallic = ParseScalar(Resolve(fields, Ps3MaterialSchemaIds.MetallicFieldId, "0"), Ps3MaterialSchemaIds.MetallicFieldId);
+        float specular = ParseScalar(Resolve(fields, Ps3MaterialSchemaIds.SpecularFieldId, "0.5"), Ps3MaterialSchemaIds.SpecularFieldId);
+        bool castsShadows = ParseBoolean(Resolve(fields, Ps3MaterialSchemaIds.CastsShadowFieldId, "true"), Ps3MaterialSchemaIds.CastsShadowFieldId);
+        bool receivesShadows = ParseBoolean(Resolve(fields, Ps3MaterialSchemaIds.ReceivesShadowFieldId, "true"), Ps3MaterialSchemaIds.ReceivesShadowFieldId);
+
         Ps3ShaderArtifactIdentity shaderIdentity = Ps3MaterialArtifactWriter.CreateShaderIdentity();
         byte[] payload = Ps3MaterialArtifactWriter.Write(
             request.MaterialAssetId,
@@ -74,7 +80,7 @@ public sealed class Ps3MaterialCooker {
             lit,
             doubleSided,
             useVertexColor,
-            texturePath);
+            texturePath, roughness, metallic, specular, castsShadows, receivesShadows);
         PlatformShaderDependency dependency = new(
             shaderIdentity.ShaderAssetId,
             shaderIdentity.VertexProgramName,
@@ -140,6 +146,14 @@ public sealed class Ps3MaterialCooker {
             throw new InvalidOperationException($"PlayStation 3 material field '{fieldId}' must be true or false, received '{value}'.");
         }
 
+        return parsed;
+    }
+
+    /// <summary>Parses a culture-independent finite physical surface value without clamping bad input.</summary>
+    static float ParseScalar(string value, string fieldId) {
+        if (!float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed)
+            || !float.IsFinite(parsed) || parsed < 0f || parsed > 1f)
+            throw new InvalidOperationException($"PlayStation 3 material field '{fieldId}' must be finite and in [0,1], received '{value}'.");
         return parsed;
     }
 

@@ -78,7 +78,9 @@ public sealed class Ps3ShaderBindingMapBuilder {
     static void ValidateActiveDeclarations(ShaderStage stage, IReadOnlyList<Ps3CgDumpVariable> variables) {
         foreach (Ps3CgDumpVariable variable in variables) {
             if (!variable.IsActive) continue;
-            if (Ps3CgDumpReader.ParseDataType(variable.TypeToken) == Ps3RsxDataType.Unknown) {
+            if (Ps3CgDumpReader.ParseDataType(variable.TypeToken) == Ps3RsxDataType.Unknown
+                && !(stage == ShaderStage.Pixel && variable.TypeToken == "sampler2DSHADOW"
+                    && variable.SemanticBinding.Length == 0 && variable.HardwareBinding.StartsWith("texunit ", StringComparison.Ordinal))) {
                 throw new InvalidOperationException($"Active Cg parameter '{variable.Name}' uses unsupported type '{variable.TypeToken}'.");
             }
             if (variable.SemanticBinding.StartsWith("$vout.", StringComparison.Ordinal)) {
@@ -174,8 +176,11 @@ public sealed class Ps3ShaderBindingMapBuilder {
             Ps3ShaderSamplerBinding sourceSampler = FindSamplerByGeneratedName(source.Samplers, declaration.Name);
             if (!mappedNames.Add(declaration.Name)) throw new InvalidOperationException($"Active sampler parameter '{declaration.Name}' is declared more than once.");
             Ps3RsxParameter parameter = FindParameter(program, declaration.Name, Ps3RsxParameterCategory.Sampler);
-            Ps3RsxDataType expectedType = Ps3CgDumpReader.ParseDataType(GetSamplerTypeToken(sourceSampler.Dimension));
-            if (expectedType == Ps3RsxDataType.Unknown || declaration.TypeToken != GetSamplerTypeToken(sourceSampler.Dimension)
+            if (sourceSampler.Comparison && sourceSampler.Dimension != "Dim2D")
+                throw new NotSupportedException("PS3 comparison samplers require the proven Dim2D Cg contract.");
+            string expectedToken = sourceSampler.Comparison ? "sampler2DSHADOW" : GetSamplerTypeToken(sourceSampler.Dimension);
+            Ps3RsxDataType expectedType = Ps3CgDumpReader.ParseDataType(expectedToken);
+            if ((!sourceSampler.Comparison && expectedType == Ps3RsxDataType.Unknown) || declaration.TypeToken != expectedToken
                 || parameter.DataType != expectedType || Ps3CgDumpReader.ParseDataType(declaration.TypeToken) != parameter.DataType) {
                 throw new InvalidOperationException($"Sampler '{sourceSampler.TextureName}/{sourceSampler.SamplerName}' disagrees with Cg or SDK sampler type '{declaration.TypeToken}'.");
             }

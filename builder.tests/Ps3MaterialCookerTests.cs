@@ -395,7 +395,7 @@ public sealed class Ps3MaterialCookerTests {
         byte[] bytes = result.CookedMaterialBytes;
         Assert.True(bytes.Length >= 12);
         Assert.Equal(new byte[] { 80, 51, 77, 84 }, bytes[..4]);
-        Assert.Equal(1u, BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(4, 4)));
+        Assert.Equal(2u, BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(4, 4)));
         Assert.Equal((uint)bytes.Length, BinaryPrimitives.ReadUInt32BigEndian(bytes.AsSpan(8, 4)));
 
         int offset = 12;
@@ -412,6 +412,10 @@ public sealed class Ps3MaterialCookerTests {
         byte alpha = bytes[offset++];
         uint surfaceFlags = ReadUInt32(bytes, ref offset);
         string textureRelativePath = ReadString(bytes, ref offset);
+        Assert.Equal(.4f, BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(offset, 4))); offset += 4;
+        Assert.Equal(0f, BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(offset, 4))); offset += 4;
+        Assert.Equal(.5f, BinaryPrimitives.ReadSingleBigEndian(bytes.AsSpan(offset, 4))); offset += 4;
+        Assert.InRange(ReadUInt32(bytes, ref offset), 0u, 3u);
         Assert.Equal(bytes.Length, offset);
 
         return new DecodedMaterial {

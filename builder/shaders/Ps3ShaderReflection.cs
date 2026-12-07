@@ -110,7 +110,8 @@ internal sealed unsafe class Ps3ShaderReflection {
                 samplerName,
                 samplerBinding,
                 generatedName,
-                dimension));
+                dimension,
+                Api.TypeGetImageIsDepth(imageType) != 0));
         }
 
         Samplers = reflectedSamplers.AsReadOnly();
