@@ -1,0 +1,133 @@
+--- a/rpcs3/main.cpp
++++ b/rpcs3/main.cpp
+@@ -1,10 +1,12 @@
+ #include "stdafx.h"
+ #include "rpcs3.h"
++#include "Emu/helworks_io.h"
+ 
+ LOG_CHANNEL(sys_log, "SYS");
+ 
+ int main(int argc, char** argv)
+ {
++	if (!helworks_io::startup()) return 64;
+ 	const int exit_code = run_rpcs3(argc, argv);
+ 	sys_log.notice("RPCS3 terminated with exit code %d", exit_code);
+ 	return exit_code;
+--- a/rpcs3/Emu/Cell/lv2/sys_fs.cpp
++++ b/rpcs3/Emu/Cell/lv2/sys_fs.cpp
+@@ -1,6 +1,7 @@
+ #include "stdafx.h"
+ #include "sys_sync.h"
+ #include "sys_fs.h"
++#include "Emu/helworks_io.h"
+ #include "sys_memory.h"
+ #include "util/asm.hpp"
+ 
+@@ -1286,6 +1287,16 @@
+ 	return {CELL_EMFILE, path};
+ }
+ 
++/// Use the resolved LV2 mount, so path aliases cannot charge the wrong medium.
++static helworks_io::Profile::Channel helworks_channel(const lv2_fs_mount_info& mount, bool writing)
++{
++	using Profile = helworks_io::Profile;
++	if (mount == &g_mp_sys_dev_bdvd && !writing) return Profile::bd_read;
++	if (mount == &g_mp_sys_dev_hdd0 || mount == &g_mp_sys_dev_hdd1)
++		return writing ? Profile::hdd_write : Profile::hdd_read;
++	return Profile::ignored;
++}
++
+ error_code sys_fs_read(ppu_thread& ppu, u32 fd, vm::ptr<void> buf, u64 nbytes, vm::ptr<u64> nread)
+ {
+ 	lv2_obj::sleep(ppu);
+@@ -1343,12 +1354,15 @@
+ 		return CELL_EIO;
+ 	}
+ 
++	const auto io_channel = helworks_channel(file->mp, false);
++	const auto io_begin = helworks_io::Profile::Clock::now();
+ 	const u64 read_bytes = file->op_read(buf, nbytes);
+ 	const bool failure = !read_bytes && file->file.pos() < file->file.size();
+ 
+ 	file->reads_total += read_bytes;
+ 
+ 	lock.unlock();
++	helworks_io::profile().complete(io_channel, read_bytes, io_begin, [&ppu] { return ppu.is_stopped(); });
+ 	ppu.check_state();
+ 
+ 	*nread = read_bytes;
+@@ -1436,10 +1450,13 @@
+ 		file->file.seek(0, fs::seek_end);
+ 	}
+ 
++	const auto io_channel = helworks_channel(file->mp, true);
++	const auto io_begin = helworks_io::Profile::Clock::now();
+ 	const u64 written = file->op_write(buf, nbytes);
+ 	file->writes_total += written;
+ 
+ 	lock.unlock();
++	helworks_io::profile().complete(io_channel, written, io_begin, [&ppu] { return ppu.is_stopped(); });
+ 	ppu.check_state();
+ 
+ 	*nwrite = written;
+@@ -2303,6 +2320,8 @@
+ 			file->file.seek(op_pos);
+ 		}
+ 
++		const auto io_channel = helworks_channel(file->mp, op == 0x8000000b);
++		const auto io_begin = helworks_io::Profile::Clock::now();
+ 		const u64 done_size = op == 0x8000000a
+ 			? file->op_read(arg->buf, arg->size, op_pos)
+ 			: file->op_write(arg->buf, arg->size);
+@@ -2315,6 +2334,10 @@
+ 		}
+ 
+ 		(op == 0x8000000a ? &file->reads_total : &file->writes_total)->fetch_add(done_size);
++
++		if (wlock.owns_lock()) wlock.unlock();
++		else rlock.unlock();
++		helworks_io::profile().complete(io_channel, done_size, io_begin, [&ppu] { return ppu.is_stopped(); });
+ 
+ 		// TODO: EDATA corruption detection
+ 
+@@ -2885,6 +2908,9 @@
+ 		return {CELL_EINVAL, whence};
+ 	}
+ 
++	const bool io_bd = file->mp == &g_mp_sys_dev_bdvd;
++	const u64 io_before = io_bd ? file->file.pos() : 0;
++	const auto io_begin = helworks_io::Profile::Clock::now();
+ 	const u64 result = file->file.seek(offset, static_cast<fs::seek_mode>(whence));
+ 
+ 	if (result == umax)
+@@ -2897,6 +2923,8 @@
+ 	}
+ 
+ 	lock.unlock();
++	if (io_bd && io_before != umax && io_before != result)
++		helworks_io::profile().complete(helworks_io::Profile::bd_seek, 1, io_begin, [&ppu] { return ppu.is_stopped(); });
+ 	ppu.check_state();
+ 
+ 	*pos = result;
+--- a/rpcs3/Emu/emucap/emucap_producer.cpp
++++ b/rpcs3/Emu/emucap/emucap_producer.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
+ #include "emucap_producer.h"
++#include "../helworks_io.h"
+ 
+ #include "emucap_front_auth.h"
+ 
+@@ -1003,6 +1004,11 @@
+ 	start.set("controlled", Json(start_frozen_));
+ 	start.set("boundary", start_frozen_ ? Json("pre_first_instruction") : Json());
+ 	s.set("launch_start", start);
++	Json io_status;
++	std::string io_error;
++	if (!Json::parse(helworks_io::profile().report(), io_status, io_error))
++		throw std::runtime_error("HELWORKS_IO readback: " + io_error);
++	s.set("helworks_io", io_status);
+ 	return s;
+ }
+ 
