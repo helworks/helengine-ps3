@@ -1,0 +1,91 @@
+{
+  "id": "ps3-rpcs3-pause-v1",
+  "requiredChecks": [
+    "launch.pinned_process",
+    "boot.running_before_pause",
+    "boot.pause_ack",
+    "boot.frozen_observations",
+    "boot.coverage_complete",
+    "boot.pause_while_paused",
+    "boot.visual_frozen",
+    "boot.resume_ack",
+    "boot.resume_progress",
+    "boot.visual_running_after_resume",
+    "boot.resume_while_running",
+    "boot.resume_running_progress",
+    "boot.ram_changed",
+    "boot.identity.code",
+    "boot.identity.pc",
+    "boot.identity.counter",
+    "menu.running_before_pause",
+    "menu.pause_ack",
+    "menu.frozen_observations",
+    "menu.coverage_complete",
+    "menu.pause_while_paused",
+    "menu.visual_frozen",
+    "menu.resume_ack",
+    "menu.resume_progress",
+    "menu.visual_running_after_resume",
+    "menu.resume_while_running",
+    "menu.resume_running_progress",
+    "menu.ram_changed",
+    "menu.identity.code",
+    "menu.identity.pc",
+    "menu.identity.counter",
+    "scene.running_before_pause",
+    "scene.pause_ack",
+    "scene.frozen_observations",
+    "scene.coverage_complete",
+    "scene.pause_while_paused",
+    "scene.visual_frozen",
+    "scene.resume_ack",
+    "scene.resume_progress",
+    "scene.visual_running_after_resume",
+    "scene.resume_while_running",
+    "scene.resume_running_progress",
+    "scene.ram_changed",
+    "scene.identity.code",
+    "scene.identity.pc",
+    "scene.identity.counter",
+    "scene.paused_picture_differs_between_phases",
+    "cleanup.stop"
+  ],
+  "identity": [
+    {
+      "phase": "boot",
+      "code": "boot.identity.code",
+      "pc": "boot.identity.pc",
+      "counter": "boot.identity.counter"
+    },
+    {
+      "phase": "menu",
+      "code": "menu.identity.code",
+      "pc": "menu.identity.pc",
+      "counter": "menu.identity.counter"
+    },
+    {
+      "phase": "scene",
+      "code": "scene.identity.code",
+      "pc": "scene.identity.pc",
+      "counter": "scene.identity.counter"
+    }
+  ],
+  "requiredAudits": [
+    "native_clock",
+    "capture_timing",
+    "single_launch",
+    "phase_identity",
+    "full_memory"
+  ],
+  "platform": "ps3",
+  "feature": "pause",
+  "pins": {
+    "build": "ps3vm-8a52b5a4ced1@rpcs3-2d103407f871",
+    "emulatorSha256": "78adb6b5e061928b5f0cde87864326acd61f90e1dbc0db7c04333ac687d587e4",
+    "serverSha256": "71a52083f6186a5a9d7d8b3c48563105e4ddd104e35c6066058762ce30f162ac",
+    "launcherSha256": "a250b3c2ad421676500a398d7e2bc7053ac84d4812e7b87f8784057ccf571888",
+    "contentSha256": "7bdb2ae1c6f3fd765a2d413f23a5c4b9eda58e1f2fe5eb58a3f7fb4ce42a1af5",
+    "configSha256": "0358dd7e7d0f2a20b8d7114c86d231956a236b6bf29b0ceffa22ac9a7619a239",
+    "consoleOffsetS": 0
+  }
+}

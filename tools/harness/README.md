@@ -1,4 +1,10 @@
-# PS3 · limites experimentais de I/O no RPCS3
+# PS3 · harness do Demo Disc
+
+- [Preparação do projeto C#](prepare/README.md), [iteração local e controles](iteration/README.md), [runtime isolado](local/README.md) e [verificação do código PowerPC](witness/README.md).
+- [Relógio, memória e tracer RSX](tuning/README.md) e [capacidade da mídia](media/README.md).
+- [Coleta no servidor](runtime/README.md), [Pause](pause/README.md), [Frames](frames/README.md) e [limitações de SaveLoad](saveload/README.md).
+
+## Limites experimentais de I/O no RPCS3
 
 O [patch](rpcs3-io.patch) acrescenta ao RPCS3 um [perfil de temporização](helworks_io.h) lido no início do processo. No código consultado, as chamadas LV2 chegam ao sistema de arquivos do host sem esses limites. O perfil impõe uma duração mínima por operação. Ele não acelera o dispositivo físico, não altera os ticks do relógio determinístico e não representa uma medição de hardware PS3.
 
@@ -10,6 +16,8 @@ O [patch](rpcs3-io.patch) acrescenta ao RPCS3 um [perfil de temporização](helw
 | Escrita nesses dois HDDs | HELWORKS_HDD_WRITE | HELWORKS_HDD_WRITE_BPS | 40.000.000 bytes/s |
 
 Cada fator é um inteiro decimal de 1 a 16. Com os quatro fatores presentes, o modo é paced. Sem fatores e sem ajustes de referência, o modo é bypass. HELWORKS_IO_MODE pode selecionar paced explicitamente com os quatro fatores ou bypass para comparar com o host. Um conjunto parcial é inválido. As referências de transferência aceitam de 1.000.000 até 1.000.000.000 bytes/s e a latência de 1 até 1.000.000 µs. Não usar sinais, espaços ou zeros à esquerda. HELWORKS_IO_RUN_ID aceita 32 dígitos hexadecimais minúsculos opcionais. Erro de configuração produz HELWORKS_IO_ERROR e saída 64 antes da execução. Para alterar os valores, reinicie o processo.
+
+O [controle de capacidade para streaming](media/README.md) é opcional. Declare juntos `HELWORKS_BD_ROOT` e `HELWORKS_BD_CAPACITY` para conferir a árvore uma vez antes do boot. A verificação também funciona em bypass.
 
 ## Integração privada
 
@@ -49,4 +57,4 @@ g++ -std=gnu++23 -fno-exceptions -O2 -Wall -Wextra -Werror test_io.cpp -o "$HELW
 python3 -B -m unittest -v test_io
 ~~~
 
-Os quatro grupos locais passaram. A aplicação foi conferida sobre cópias dos três fontes reais, com as duas revisões de produtor aceitas. Faltam a compilação integral do RPCS3, o retorno pelo servidor MCP em execução e a medição com mídia real. Compare em lançamentos separados bypass, quatro fatores 1 e um fator alterado por vez, preservando volume, carga, cache e quantidade de bytes. Exija avanço dos contadores no canal pretendido antes de interpretar tempos.
+Os testes incluem todos os fatores de 1 a 16. O RPCS3 de tuning foi compilado e testado com o Demo Disc. Esse SELF leu de `/app_home`, fora dos canais BD e HDD. A taxa nesses canais ainda depende de ensaio com mídia montada. Compare em lançamentos separados bypass, quatro fatores 1 e um fator alterado por vez, preservando volume, carga, cache e quantidade de bytes. Exija avanço dos contadores no canal pretendido antes de interpretar tempos.

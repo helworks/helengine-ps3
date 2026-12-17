@@ -1,3 +1,10 @@
 # Keep patches byte-identical when moving a Windows checkout to a Linux adapter.
 *.patch -text
 *.py text eol=lf
+*.sh text eol=lf
+*.sha256 text eol=lf
+*.h text eol=lf
+*.inc text eol=lf
+*.mk text eol=lf
+*.json text eol=lf
+*.hpp text eol=lf

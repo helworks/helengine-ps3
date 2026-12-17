@@ -1,0 +1,76 @@
+{
+  "id": "ps3-rpcs3-frames-v1",
+  "requiredChecks": [
+    "launch.pinned_process",
+    "launch.first_frame",
+    "branches.same_origin",
+    "branches.additivity",
+    "boot.identity.code",
+    "boot.identity.pc",
+    "boot.identity.counter",
+    "boot.step1.exact_and_frozen",
+    "boot.step2.exact_and_frozen",
+    "boot.step10.exact_and_frozen",
+    "boot.step60.exact_and_frozen",
+    "boot.entry",
+    "boot.step_resume_and_running_refusal",
+    "boot.coverage_complete",
+    "menu.identity.code",
+    "menu.identity.pc",
+    "menu.identity.counter",
+    "menu.step1.exact_and_frozen",
+    "menu.step2.exact_and_frozen",
+    "menu.step10.exact_and_frozen",
+    "menu.step60.exact_and_frozen",
+    "menu.entry",
+    "menu.step_resume_and_running_refusal",
+    "menu.coverage_complete",
+    "scene.identity.code",
+    "scene.identity.pc",
+    "scene.identity.counter",
+    "scene.step1.exact_and_frozen",
+    "scene.step2.exact_and_frozen",
+    "scene.step10.exact_and_frozen",
+    "scene.step60.exact_and_frozen",
+    "scene.entry",
+    "scene.step_resume_and_running_refusal",
+    "scene.coverage_complete",
+    "scene.step600.exact_and_frozen",
+    "scene.step600.motion",
+    "scene.refusals",
+    "scene.cross_navigation",
+    "scene.visible_steps",
+    "cleanup.stop"
+  ],
+  "identity": [
+    {
+      "phase": "boot",
+      "code": "boot.identity.code",
+      "pc": "boot.identity.pc",
+      "counter": "boot.identity.counter"
+    },
+    {
+      "phase": "menu",
+      "code": "menu.identity.code",
+      "pc": "menu.identity.pc",
+      "counter": "menu.identity.counter"
+    },
+    {
+      "phase": "scene",
+      "code": "scene.identity.code",
+      "pc": "scene.identity.pc",
+      "counter": "scene.identity.counter"
+    }
+  ],
+  "platform": "ps3",
+  "feature": "frameStep",
+  "pins": {
+    "build": "ps3vm-8a52b5a4ced1@rpcs3-2d103407f871",
+    "emulatorSha256": "78adb6b5e061928b5f0cde87864326acd61f90e1dbc0db7c04333ac687d587e4",
+    "serverSha256": "71a52083f6186a5a9d7d8b3c48563105e4ddd104e35c6066058762ce30f162ac",
+    "launcherSha256": "a250b3c2ad421676500a398d7e2bc7053ac84d4812e7b87f8784057ccf571888",
+    "contentSha256": "7bdb2ae1c6f3fd765a2d413f23a5c4b9eda58e1f2fe5eb58a3f7fb4ce42a1af5",
+    "configSha256": "0358dd7e7d0f2a20b8d7114c86d231956a236b6bf29b0ceffa22ac9a7619a239",
+    "consoleOffsetS": 0
+  }
+}

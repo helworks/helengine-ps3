@@ -61,6 +61,14 @@ class TestBackend(unittest.TestCase):
         self.assertEqual(values[:4],[321429,49500,666667,50000])
         self.assertEqual(config["base_bps_seek_us"]["bd_seek"],99)
 
+    def test_factor_sweep(self):
+        """Check ceiling division for every supported multiplier in each channel."""
+        for factor in range(1, 17):
+            factors = {key: str(factor) for key in FACTORS if key != "HELWORKS_IO_RUN_ID"}
+            cfg, _, values = exercise({**factors, "HELWORKS_BD_SEEK_US": "1000"})
+            self.assertEqual(list(cfg["io"].values()), [factor] * 4)
+            self.assertEqual(values[:4], [(1_000_000 + factor - 1) // factor] * 4)
+
     def test_reject(self):
         """Refuse partial profiles, malformed values and unsafe correlation strings."""
         exercise({"HELWORKS_BD_SEEK":"1"},False)

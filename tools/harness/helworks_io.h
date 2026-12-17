@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -36,6 +37,8 @@ private:
     bool paced = false;
     /// Optional launcher correlation identifier, validated before JSON formatting.
     std::string run_id;
+    /// Optional immutable preflight receipt for the declared Blu-ray content tree.
+    std::string media;
     /// Completed units observed per channel, in bytes or changed seek positions.
     std::array<std::atomic<std::uint64_t>, 4> units{};
     /// Observed time spent waiting, including scheduler overshoot and interrupted waits.
@@ -64,6 +67,45 @@ private:
         if (value < low || value > high)
             invalid(name);
         return value;
+    }
+
+    /// Check a static host tree in 2048-byte sectors before boot, independently of pacing.
+    void check_media()
+    {
+        namespace fs = std::filesystem;
+        const auto* root = std::getenv("HELWORKS_BD_ROOT");
+        const auto* capacity = std::getenv("HELWORKS_BD_CAPACITY");
+        if (!root && !capacity) return;
+        if (!capacity) invalid("HELWORKS_BD_CAPACITY");
+        const unsigned factor = number("HELWORKS_BD_CAPACITY", capacity, 1, 16);
+        if (!root || !fs::path(root).is_absolute()) invalid("HELWORKS_BD_ROOT");
+        std::error_code error;
+        if (!fs::is_directory(fs::symlink_status(root, error)) || error)
+            invalid("HELWORKS_BD_ROOT");
+
+        constexpr std::uint64_t sector = 2048;
+        const auto limit = (50000000000ull * factor / sector) * sector;
+        std::uint64_t used = 0, logical = 0, files = 0;
+        fs::recursive_directory_iterator it(root, error), end;
+        for (; !error && it != end; it.increment(error))
+        {
+            const auto type = it->symlink_status(error);
+            if (error) invalid("HELWORKS_BD_ROOT");
+            if (fs::is_directory(type)) continue;
+            if (!fs::is_regular_file(type)) invalid("HELWORKS_BD_ROOT");
+            const auto bytes = it->file_size(error);
+            if (error) invalid("HELWORKS_BD_ROOT");
+            if (bytes > limit - used) invalid("HELWORKS_BD_CAPACITY");
+            used += ((bytes + sector - 1) / sector) * sector;
+            logical += bytes;
+            ++files;
+        }
+        if (error || !logical) invalid("HELWORKS_BD_ROOT");
+        media = "{\"bd_capacity\":" + std::to_string(factor)
+            + ",\"limit_bytes\":" + std::to_string(limit)
+            + ",\"logical_bytes\":" + std::to_string(logical)
+            + ",\"allocated_bytes\":" + std::to_string(used)
+            + ",\"files\":" + std::to_string(files) + "}";
     }
 
     /// Serialize fixed keys only. User-controlled data cannot supply JSON tokens.
@@ -116,6 +158,7 @@ public:
             if (run_id.size() != 32 || run_id.find_first_not_of("0123456789abcdef") != std::string::npos)
                 invalid("HELWORKS_IO_RUN_ID");
         }
+        check_media();
     }
 
     /// Compute a ceiling in nanoseconds for a transfer in the 32-bit guest address space.
@@ -158,6 +201,7 @@ public:
         text += object([this](unsigned i){ return paced ? factors[i] : 1u; });
         text += paced ? ",\"mode\":\"paced\"" : ",\"mode\":\"bypass\"";
         if (!run_id.empty()) text += ",\"run_id\":\"" + run_id + "\"";
+        if (!media.empty()) text += ",\"media\":" + media;
         text += ",\"requested\":" + object([this](unsigned i){ return factors[i]; });
         text += ",\"base_bps_seek_us\":" + object([this](unsigned i){ return base[i]; });
         text += ",\"bytes_seek_count\":" + object([this](unsigned i){ return units[i].load(); });
