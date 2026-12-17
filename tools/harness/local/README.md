@@ -5,6 +5,72 @@ contêineres Linux x86-64 e ter memória suficiente para a sessão de 8 GiB.
 A compilação do jogador e dos shaders continua no SDK do projeto.
 O runtime utiliza a imagem de execução da prova R4.
 
+## Depurar a cena Code
+
+Depois da preparação abaixo e da [compilação do par A/B](../iteration/README.md),
+execute na raiz do repositório. O modo padrão usa o interpretador estático.
+A janela, o áudio e o acesso à rede externa ficam desativados.
+
+```powershell
+py -3.11 -B -m tools.harness.local.monitor
+```
+
+O primeiro JSON confirma a build A no quadro 1. Digite um comando por linha.
+Esta sequência abre Code pelo menu, observa o Tick por seis quadros, compara
+dois pontos e repete as mesmas entradas com o ganho 5 da build B.
+
+```text
+code
+trace 6
+inspect 194
+diff 194 199
+mark original
+compare B
+goto original
+quit
+```
+
+Também é possível passar os comandos com `-c code -c "trace 6" -c "diff 194 199"`.
+O modo em lote falha no primeiro erro. Para executar o controle integrado use
+`py -3.11 -B -m tools.harness.local.check_monitor`. Ele executa várias partidas.
+
+| Comando | Resultado |
+| --- | --- |
+| `state`, `regs`, `symbols` | Última observação, registradores da PPU e regiões ligadas ao ELF |
+| `menu`, `scene` | Segue os ponteiros do componente ativo. Na cena Code confere Tick, ganho, resultado e texto do HUD |
+| `step 10`, `tap cross 4 30` | Dez quadros ou quatro com Cross e trinta solto. Cada comando termina pausado |
+| `read ENDEREÇO 4`, `watch ENDEREÇO 4 120` | Lê quatro bytes ou para no primeiro quadro em que mudarem, em até 120 quadros. Use o valor de `tickAddress` de `scene`, em decimal ou hexadecimal |
+| `trace 6` | Grava seis observações consecutivas da cena Code, com CPU, HUD e imagem |
+| `inspect 195`, `diff 195 199`, `png 195` | Lê o histórico da rota atual sem mover o jogo. O PNG interno vem em base64, com cache de 64 MiB para todas as rotas |
+| `mark base`, `marks`, `goto base` | Guarda um ponto nomeado em memória, lista pontos e retorna ao ramo guardado |
+| `back 2`, `seek 127`, `replay` | Reposiciona o jogo real ou repete a rota até o quadro atual |
+| `export caso1`, `play caso1` | Grava ou reproduz o prefixo de entradas em `HELWORKS_SWEET_TEMP/ps3-caso1.json` |
+| `start A`, `start B`, `compare B` | Reinicia uma build ou repete a rota na outra e compara o relógio, o Tick, o resultado e a imagem de Code |
+
+### Limites do histórico
+
+O monitor compara o SHA-256 do PNG e todos os registradores expostos da PPU
+nos pontos gravados. As leituras de cena também conferem os campos do jogo.
+`step 10` grava apenas o destino. Para inspecionar cada quadro use `trace`.
+O watch observa as fronteiras dos quadros e pode perder uma escrita já desfeita
+na mesma atualização. Os arquivos de entrada contêm comandos e hashes,
+sem cópia da memória. O checksum detecta corrupção acidental. Reproduza
+apenas arquivos próprios e com o mesmo decoder, conteúdo e executável.
+
+Um salto para trás reinicia o RPCS3 e reproduz as entradas até o destino.
+Um salto para frente na mesma rota usa a sessão atual. Uma nova entrada
+após o salto cria outro ramo. Guarde o anterior com `mark` antes de editar.
+O replay pode passar por uma posição sem amostra. Nesse caso a comparação
+só volta a ocorrer no próximo ponto com evidência. Uma divergência invalida
+o cursor. Use `start A` ou `start B` para recuperar o controle.
+
+Os tempos de consulta ao histórico e os de reposicionamento do guest são
+independentes. Na execução de desenvolvimento com compilações concorrentes,
+consultar F195 e comparar F195 com F200 levou menos de 1 ms por comando.
+Gravar seis quadros levou 2,44 s. Voltar de F200 para F127 levou 119 s.
+O monitor não implementa um snapshot completo de SPU, RSX, kernel e RAM.
+A validação das seis provas públicas continua separada.
+
 ## Preparação
 
 Na raiz de `helengine-ps3`, reserve uma pasta individual no Sweet Storage,
