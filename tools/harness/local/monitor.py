@@ -16,6 +16,7 @@ HELP = [
     'code | start A|B | state | scene | menu | regs | symbols',
     'step N | buttons | pad | tap cross+right HOLD RELEASED | read ADDRESS BYTES | watch ADDRESS BYTES LIMIT',
     'trace N | inspect FRAME | diff FIRST LAST | png FRAME (base64)',
+    'until tick|result|cpu.pc|cpu.r0..cpu.r31 eq|ne|lt|le|gt|ge VALUE LIMIT (frame boundaries)',
     'tick UINT32 (edit Code and advance one frame)',
     'export NAME | play NAME (input movies in HELWORKS_SWEET_TEMP)',
     'mark NAME | marks | goto NAME | back N | seek FRAME | replay | compare A|B | quit',
@@ -43,8 +44,10 @@ def execute(debug, line):
         return debug.binding.describe()
     if words in (['menu'], ['scene']):
         sample = debug.binding.sample(debug.client.read, words[0])
-        debug.latest = {key: debug.latest[key] for key in ('pc', 'registers', 'png')} | sample
+        debug.latest = {key: debug.latest[key] for key in ('pc', 'cpu', 'registers', 'png')} | sample
         return sample
+    if len(words) == 5 and words[0] == 'until':
+        return debug.until(words[1], words[2], int(words[3], 0), int(words[4]))
     if words == ['code']:
         require(debug.frame == 1, 'code requires F1, restart with start A or start B')
         for move in CODE:

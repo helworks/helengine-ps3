@@ -5,6 +5,29 @@ contêineres Linux x86-64 e ter memória suficiente para a sessão de 8 GiB.
 A compilação do jogador e dos shaders continua no SDK do projeto.
 O runtime utiliza a imagem de execução da prova R4.
 
+## Paradas condicionais
+
+Na raiz do repositório, com o par de Code preparado, execute
+
+```powershell
+py -3.11 -B -m tools.harness.local.monitor -c code -c 'tick 100' -c 'until result ge 313 8' -c scene -c 'mark condition' -c 'until tick eq 20 2' -c 'goto condition'
+```
+
+`until CAMPO COMPARAÇÃO VALOR LIMITE` testa a posição atual e avança um quadro
+por vez até encontrar a condição ou esgotar o limite de 1 a 5.000 quadros.
+Aceita `eq ne lt le gt ge` e valores sem sinal em decimal ou com prefixo
+`0x`. Campos de Code incluem `tick` e `result` (32 bits) com conferência do
+HUD. Para consultar a PPU use `cpu.pc`, `cpu.lr`, `cpu.ctr` ou `cpu.r0` a
+`cpu.r31`. A amostragem ocorre na fronteira de quadro. Uma passagem pelo
+endereço no meio do quadro pode ficar invisível.
+
+No interpretador local, a build A parou em F194, Tick 101. O resultado
+atingiu 313 em F197, após três passos em 394 ms. O PC observado era 3192940.
+O limite seguinte retornou `hit=false` e Tick 106 em F199. A restauração
+de F197 em 17,66 s conferiu novamente o estado da cena e os registradores.
+O próximo passo encontrou Tick 105 em F198. As consultas `scene` e `menu`
+preservam agora a cópia dos registradores usada na comparação da marca.
+
 ## Depurar a cena Code
 
 Depois da preparação abaixo e da [compilação do par A/B](../iteration/README.md),

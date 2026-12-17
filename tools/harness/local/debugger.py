@@ -1,6 +1,7 @@
 """Inspect and replay the two verified PS3 Code builds on an isolated RPCS3 connection."""
 import hashlib
 import json
+import operator
 import re
 from collections import OrderedDict
 
@@ -227,6 +228,30 @@ class Debugger:
         self.route = candidate
         self.valid = True
         return dict(before=before, after=self.latest)
+
+    def until(self, field, relation, target, limit):
+        """Stop on the first matching flip, including the current paused one."""
+        tests = {name: getattr(operator, name) for name in ('eq', 'ne', 'lt', 'le', 'gt', 'ge')}
+        require(relation in tests and 1 <= limit <= 5000, 'expected comparison and 1..5000 flips')
+        scene = field in ('tick', 'result')
+        require(scene or field in {'cpu.pc', 'cpu.lr', 'cpu.ctr'} |
+                {f'cpu.r{i}' for i in range(32)}, 'unsupported breakpoint field')
+        require(0 <= target < (1 << (32 if scene else 64)), 'unsigned target out of range')
+        if scene:
+            current = self.binding.sample(self.client.read, 'scene')
+        else:
+            current = self.registers()
+        start = self.frame
+        previous = None
+        while True:
+            value = current[field]
+            hit = tests[relation](value, target)
+            if hit or self.frame-start == limit:
+                return dict(hit=hit, field=field, value=value, previous=previous,
+                            frame=self.frame, advanced=self.frame-start)
+            previous = value
+            sample = self.move(Move(1, phase='scene' if scene else ''))
+            current = sample if scene else sample['cpu']
 
     def watch(self, address, length, limit):
         """Stop at the first flip with changed bytes, including the previous value."""

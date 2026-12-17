@@ -105,6 +105,34 @@ class Simulated(Debugger):
 class TestCursor(unittest.TestCase):
     """Test in-memory navigation, branch preservation and rejection of bad replays."""
 
+    def test_conditional_break(self):
+        """Cover initial equality, a delayed hit and a bounded miss without overstepping."""
+        class Counter(Simulated):
+            def registers(self):
+                """Use the flip number as a predictable PPU register."""
+                return {'cpu.r31': self.frame}
+
+            def _observe(self, phase):
+                """Capture the counter at the actual simulation boundary."""
+                return super()._observe(phase) | dict(cpu=self.registers())
+
+        d = Counter()
+        self.assertEqual(execute(d, 'until cpu.r31 eq 1 5')['advanced'], 0)
+        self.assertEqual(execute(d, 'until cpu.r31 ge 0x04 3'),
+                         dict(hit=True, field='cpu.r31', value=4, previous=3, frame=4, advanced=3))
+        self.assertFalse(execute(d, 'until cpu.r31 lt 1 2')['hit'])
+        self.assertEqual(d.frame, 6)
+        self.assertEqual(execute(d, 'inspect 5')['observation']['cpu']['cpu.r31'], 5)
+
+    def test_bad_breakpoint(self):
+        """Malformed stop conditions never send a step to the guest."""
+        d = Simulated()
+        for condition in ('cpu.r32 ge 0 1', 'cpu.pc eq -1 2', 'tick eq 0x100000000 4',
+                          'tick eq 5 0', 'tick eval 5 2', 'tick lt 1 5001'):
+            with self.assertRaises(ValueError):
+                execute(d, 'until ' + condition)
+        self.assertEqual(d.frame, 1)
+
     def test_branch_round_trip(self):
         """Navigate away from a cut through a hold and restore an old branch."""
         d = Simulated()
