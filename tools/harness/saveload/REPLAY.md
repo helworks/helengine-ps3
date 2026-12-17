@@ -100,6 +100,7 @@ py -3.11 -B tools/harness/saveload/launch_replay.py `
 | `step N`, `tap cross+right 4 30` | Avança N quadros ou envia um acorde e solta |
 | `sample FASE` | Compara a leitura da VM com o mapa e a identidade do jogo |
 | `save NOME FASE`, `load NOME` | Salva e restaura no mesmo roteiro, inclusive em outro processo |
+| `persist NOME FASE` | Faz o mesmo que `save` e mantém o roteiro e os hashes no servidor para abrir em outra execução |
 | `record RAMO FASE` | Inicia um ramo no quadro atual, preservando os anteriores |
 | `append RAMO FASE step N` | Avança e grava um ponto na ponta do ramo. Também aceita `tap` |
 | `seek RAMO QUADRO` | Visita a posição indicada no ramo |
@@ -108,8 +109,48 @@ As fases `boot`, `menu` e `scene` indicam a observação solicitada no destino.
 Somente `scene` exige o evento da PPU específico do Cube Test. Os nomes
 aceitam até 32 letras ASCII, números, traços ou sublinhados. O roteiro
 tem limite de 48 comandos, fica sujeito ao orçamento de leituras por
-fase e usa checkpoints privados válidos só durante a execução. O servidor
+fase e mantém os checkpoints em memória por padrão. O servidor
 guarda um resumo dos comandos, quadros e hashes no diretório da rodada.
+
+## Retomar depois de fechar o contêiner
+
+Anote o identificador `ps3-debug-…` da primeira linha e o SHA-256 que
+aparece em `persisted`. Esse SHA identifica o checkpoint, separado dos
+hashes da receita e do relatório final. Use os dois valores como
+`$run` e `$sha` na segunda chamada.
+
+```powershell
+py -3.11 -B tools/harness/saveload/launch_replay.py -c "step 125" -c "tap cross 4 30" -c "tap cross 4 30" -c "step 67" -c "persist base scene" -c "step 10" -c "sample scene"
+py -3.11 -B tools/harness/saveload/launch_replay.py --restore $run $sha -c "sample scene" -c "step 10" -c "sample scene"
+```
+
+Cada ponto persistente fica em `<rodada>/<sha>.checkpoint` no servidor,
+com limite de 1 MiB. A próxima execução monta somente esse arquivo para
+leitura e verifica o digest fora e dentro do contêiner. O controlador
+confere o vínculo com o conteúdo, o perfil, os executáveis e os hashes
+de estado antes de substituir a partida. O arquivo contém as entradas,
+a identificação do ambiente e os resumos de estado. Nenhuma página de
+memória é transferida ao PC. O digest exige uma origem de confiança.
+Ao receber `--restore`, o primeiro comando é executado a partir do
+quadro recuperado.
+
+O [recibo de duas execuções independentes](reopen-result.json) registra
+o teste acima no servidor com LLVM. O arquivo de 1.002 bytes da rodada
+`ps3-debug-f5f8de0e5f76` foi reaberto em `ps3-debug-0a5a8ecdeeb0`.
+Os resumos de PPU, mapa, 17.129.472 bytes de VM, 245.366.784 bytes de
+vídeo e relógio coincidiram em F260 e F270. Os dois comandos completos,
+incluindo preparo do ambiente e compilação a frio, levaram 234,42 s e
+242,91 s. São partidas com entradas diferentes da medição anterior, que
+avançava dez quadros depois de salvar no menu antes de pressionar Cross.
+Compare somente percursos idênticos.
+
+Use `python3 -B check_reopen.py PRIMEIRO/report.json SEGUNDO/report.json`
+no servidor com os dois relatórios dessa sequência. O revisor exige
+o vínculo com o checkpoint e compara também os dez quadros posteriores
+pelo estado no ponto final. O perfil opcional `--interpreter` usa um
+decoder separado nas duas chamadas. A configuração observada deve
+coincidir com a escolhida e a carga entre perfis distintos é recusada.
+O teste remoto desse perfil ainda está pendente.
 
 ## Limites
 

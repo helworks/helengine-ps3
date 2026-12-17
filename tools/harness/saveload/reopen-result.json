@@ -1,0 +1,32 @@
+{
+  "qualification": false,
+  "build": "ps3vm-e4f2eb375554@rpcs3-2d103407f871",
+  "binary": "ffb058f6c5f725f0b7e9a3373904141b64dbdefafe89ab18a4198d3c95ada9b5",
+  "record": "de54ecab87822804ab80f64dcae18f978378b6a0bb85816187c0e67f856c28b1",
+  "reports": [
+    "7d29bf62975b51f240275ecb2b4014c14d8568cede4b1c72a1f3fcb03959ef5a",
+    "c9b1e1fc50860fdd9216b1780a61ff15bc2eb58a81851934849db841e1d07995"
+  ],
+  "saved": {
+    "frame": 260,
+    "layout": "fe2a1fc798456c327406c17d4581339ddb27a9d8fba2199fa04e45a9c7854b9a",
+    "phase": "scene",
+    "ppu": "4d12f46fbb0ba4883a2c86818c58734d15633b1d57b7338e0a525ddcd0a3d4ac",
+    "ram": "c62500dfd8d76088b3ed7e8907d362ebf4e0d897cec063d5625d07d11f5f8b9f",
+    "ticks": 346666667,
+    "video": "dd73a414895e8f0d00ff8044d5537afc6b41aa50f4c16d626be24630db4fbc4a",
+    "videoBytes": 245366784,
+    "vmBytes": 17129472
+  },
+  "continued": {
+    "frame": 270,
+    "layout": "fe2a1fc798456c327406c17d4581339ddb27a9d8fba2199fa04e45a9c7854b9a",
+    "phase": "scene",
+    "ppu": "85bff719883633d732401d98227ccfa7efe29eaca28cd31383738b4633804cc4",
+    "ram": "a5dfab688589e7e9f561991ea8063190c20c3005058de9c74f38e48d09ad2a30",
+    "ticks": 360000000,
+    "video": "b65902e5761b16be46a56cc13ecb5333b6f30f7a736aba0e4fc8774798569d77",
+    "videoBytes": 245366784,
+    "vmBytes": 17129472
+  }
+}

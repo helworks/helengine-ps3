@@ -2,6 +2,8 @@
 from contextlib import contextmanager, ExitStack
 import json
 from pathlib import Path
+import os
+from tempfile import TemporaryDirectory
 import unittest
 
 from replay_controller import Controller
@@ -10,6 +12,7 @@ from replay_commands import execute
 from replay_record import canonical, count, decode, encode, hash_bytes
 import launch_replay
 from review_replay import review
+import check_reopen
 
 
 class Fake:
@@ -66,6 +69,70 @@ class Tests(unittest.TestCase):
         ctrl.active.move(['step',125])
         ctrl.active.move(['tap',['cross'],4,30])
         self.raw,self.pin,self.expected = ctrl.save('menu')
+
+    def test_persisted(self):
+        """The externally pinned record can be read again after advancing."""
+        with TemporaryDirectory(dir=os.environ['HELWORKS_SWEET_TEMP']) as path:
+            root = Path(path)
+            rows = execute(self.ctrl,['persist start menu','persist same menu','step 1'],root)
+            self.assertEqual(rows[0]['receipt'],self.pin)
+            file = root/(self.pin+'.checkpoint')
+            self.assertEqual(self.ctrl.load(file.read_bytes(),self.pin),self.expected)
+            file.write_bytes(b'broken')
+            with self.assertRaisesRegex(ValueError,'readback'):
+                execute(self.ctrl,['persist other menu'],root)
+            self.assertEqual(file.read_bytes(),b'broken')
+
+    def test_interpreter_profile(self):
+        """The selected decoder must be checked in the live config and isolated from the LLVM recipe."""
+        import io
+        import tarfile
+        base = launch_replay.package(commands=['step 2'])[0]
+        pin, data = launch_replay.package(commands=['step 2'],interpreter=True)
+        self.assertNotEqual(pin,base)
+        with tarfile.open(fileobj=io.BytesIO(data)) as source:
+            for name in ('session.py','debug_identity.py'):
+                script = source.extractfile(name).read()
+                self.assertIn(b'Interpreter (static)',script)
+                self.assertNotIn(b'Recompiler (LLVM)',script)
+        with self.assertRaises(ValueError):
+            launch_replay.package(True,interpreter=True)
+
+    def test_mount(self):
+        """Do not accept caller supplied host paths, shell fragments or unbound inputs."""
+        args = ['ps3-debug-123456abcdef',self.pin]
+        line = ['sample menu']
+        for restore in (['../outside',self.pin],[args[0],self.pin+';'],args[:1],['ps3-debug-'+'0'*13,self.pin]):
+            with self.assertRaises(ValueError):
+                launch_replay.mount_checkpoint('',restore,line)
+        with self.assertRaises(ValueError):
+            launch_replay.mount_checkpoint('',args,None)
+        script = 'verify\nmedia=()\n--mount "type=bind,src=$out,dst=/result"'
+        patched = launch_replay.mount_checkpoint(script,args,line)
+        self.assertIn('dst=/checkpoint,readonly',patched)
+        self.assertIn('HELWORKS_CHECKPOINT='+self.pin,patched)
+
+    def test_continuation_in_new_run(self):
+        """A valid initial state cannot conceal a divergent continuation in another process."""
+        with TemporaryDirectory(dir=os.environ['HELWORKS_SWEET_TEMP']) as path:
+            self.ctrl.active.move(['tap',['cross'],4,30])
+            self.ctrl.active.move(['step',67])
+            raw, pin, state = self.ctrl.save('scene')
+            prefix = ['step 125','tap cross 4 30','tap cross 4 30','step 67']
+            future = ['step 10','sample scene']
+            base = dict(build=check_reopen.BUILD,binary=check_reopen.BINARY,
+                        qualification=False,mode='debug',stopped=True)
+            self.ctrl.close()
+            self.ctrl.active = self.ctrl._new(self.ctrl.resources)
+            rows = execute(self.ctrl,prefix+['persist base scene']+future,Path(path))
+            left = canonical(dict(base,generations=1,results=rows))
+            self.ctrl.load(raw,pin)
+            right = dict(base,generations=2,reopened=pin,restored=state,
+                         results=execute(self.ctrl,['sample scene']+future))
+            self.assertEqual(check_reopen.verify(left,canonical(right))['record'],pin)
+            right['results'][-1]['state']['video'] = 'e'*64
+            with self.assertRaisesRegex(ValueError,'continuation mismatch'):
+                check_reopen.verify(left,canonical(right))
 
     def test_twice(self):
         """Repeated loads always launch a distinct machine and match later execution."""
