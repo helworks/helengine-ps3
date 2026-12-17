@@ -52,8 +52,8 @@ class Guest(old.Client):
             reply.update(vm_flags4k=runs(pages,129),vm_backing4k=runs(pages,59),
                          memory_types=['main','vm'],state_groups=['cpu'],
                          cpu_targets=[dict(id='ppu0',default=True,aliases=['cpu','main','ppu'])],
-                         memory_regions=[dict(memory_type='main',address=0,length=2**28),
-                                         dict(memory_type='vm',address=0,length=2**32)])
+                         memory_regions=[dict(memory_type='main',size=2**28),
+                                         dict(memory_type='vm',size=2**32)])
         return reply
 
     def call(self,name,args,**opts):

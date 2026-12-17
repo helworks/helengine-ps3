@@ -94,6 +94,18 @@ class Route(original.Route):
             check(changes>=15 and elapsed>=2_500_000_000,'short motion interval')
 
 
+def advertised(status):
+    """/// RPCS3's size-only memory regions both start at offset zero."""
+    windows = status['memory_regions']
+    check(type(windows) is list and len(windows)==2 and
+          all(type(row) is dict and set(row)=={'memory_type','size'} and type(row['size']) is int
+              for row in windows), 'unexpected RPCS3 memory region schema')
+    # Convert just the declaration for the historical checker. Journal, page maps
+    # and addresses in the individual read responses remain byte-for-byte intact.
+    mapped = [dict(memory_type=row['memory_type'],address=0,length=row['size']) for row in windows]
+    scope.advertised(dict(status,memory_regions=mapped))
+
+
 def snapshots(folder, phases, brackets):
     """/// Recheck all reported memory apertures and associate real counters with each timed sweep."""
     from memory import video
@@ -105,8 +117,8 @@ def snapshots(folder, phases, brackets):
             n = PHASES.index(phase)*8+index
             record = v.read(folder/f'{phase}-{index}.json')
             first,last = record['first'],record['last']
-            scope.advertised(first)
-            scope.advertised(last)
+            advertised(first)
+            advertised(last)
             name = f'{phase}-{index}'
             facts = video.verify(folder,name,first,last)
             check(facts['metadataPages']==1<<20 and facts['plannedBytes']==sample['vmBytes']

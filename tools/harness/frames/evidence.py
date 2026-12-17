@@ -6,7 +6,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE.parent/'pause'))
 from verify_run import (PHASES, Journal, audit, base, binding, check, criteria as pause_criteria,
-                        digest, encode, original, p, same, scope, v)
+                        advertised, digest, encode, original, p, same, v)
 from memory import video
 
 BRANCHES = ('A1','B1','B2','A2')
@@ -45,8 +45,8 @@ def inspect_sample(route,phase):
     snap,record,_ = original.sweep(route.j,path,phase,0,route.owner,route.frame,route.rows)
     data = v.read(path/(label+'.json'))
     first,last = data['first'],data['last']
-    scope.advertised(first)
-    scope.advertised(last)
+    advertised(first)
+    advertised(last)
     census = video.verify(path,label,first,last)
     check(census['plannedBytes']==record['vmBytes'] and census['metadataPages']==2**20 and
           census['videoBytes']==4096*census['videoPages']>0 and

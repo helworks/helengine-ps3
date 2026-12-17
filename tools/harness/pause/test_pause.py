@@ -44,6 +44,17 @@ def sample_data():
 class PauseTests(unittest.TestCase):
     """/// Reject altered capture, timing, phase or launch evidence before publication."""
 
+    def test_rpc_regions(self):
+        """/// Reject a shifted, truncated, ambiguous or duplicated memory declaration."""
+        main = dict(memory_type='main',size=1<<28)
+        vm = dict(memory_type='vm',size=1<<32)
+        status = dict(memory_types=['main','vm'],state_groups=['cpu'],memory_regions=[vm,main],
+                      cpu_targets=[dict(id='ppu0',default=True,aliases=['cpu','main','ppu'])])
+        verify.advertised(status)
+        for bad in (main,dict(vm,size=1<<31),dict(vm,address=1),dict(vm,size=float(1<<32))):
+            with self.assertRaises(ValueError):
+                verify.advertised(dict(status,memory_regions=[main,bad]))
+
     def test_route(self):
         """/// Replay all 24 simulated VM sweeps and reject a tampered clock-to-video marker."""
         import fixture

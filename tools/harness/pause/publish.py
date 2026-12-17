@@ -63,7 +63,7 @@ def public_docs(manifest, events, player, policy_pin):
     return {'manifest.json':public,'receipt.json':receipt,'timeline.json':player}
 
 
-def export(folder, public, pin, reviewing):
+def export(folder, public, pin, reviewing, server_archive=None):
     """/// Audit the sealed source before writing anything. A diagnostic capture cannot qualify."""
     folder = folder.resolve(strict=True)
     public = public.resolve()
@@ -73,7 +73,11 @@ def export(folder, public, pin, reviewing):
               and not public.is_relative_to(folder),'new staging folder required')
     check(digest(POLICY)==pin,'unreviewed policy')
     policy = v.read(POLICY)
-    report = review(folder,policy)
+    if server_archive is None:
+        report = review(folder,policy)
+    else:
+        from runtime.relay import receive
+        report = receive(folder,'pause',pin,server_archive,reviewing)
     video = inspect_master(folder)
     check(v.read(folder/'capture.json')['display']==report['runtime']['display'],'wrong private display')
     cadence = timing(video,report)
@@ -124,5 +128,7 @@ if __name__=='__main__':
     parser.add_argument('folder',type=Path)
     parser.add_argument('public',type=Path)
     parser.add_argument('--policy-sha256',required=True)
+    parser.add_argument('--server-archive-sha256',help='repeat the guest audit in the pinned R7 server container')
     args = parser.parse_args()
-    print(json.dumps(export(args.folder,args.public,args.policy_sha256,args.mode=='review'),indent=2))
+    print(json.dumps(export(args.folder,args.public,args.policy_sha256,args.mode=='review',
+                            args.server_archive_sha256),indent=2))
