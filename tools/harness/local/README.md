@@ -33,12 +33,18 @@ quit
 Também é possível passar os comandos com `-c code -c "trace 6" -c "diff 194 199"`.
 O modo em lote falha no primeiro erro. Para executar o controle integrado use
 `py -3.11 -B -m tools.harness.local.check_monitor`. Ele executa várias partidas.
+Com `--pad`, o teste percorre os 16 botões e uma combinação após abrir Code
+e reexecuta a rota até F278. Confere o reconhecimento dos comandos pelo
+adaptador, os registradores da PPU e a imagem em cada parada. Isso não
+demonstra que o jogo reage a todos os botões nem mede o instante de leitura
+do controle dentro de cada quadro.
 
 | Comando | Resultado |
 | --- | --- |
 | `state`, `regs`, `symbols` | Última observação, registradores da PPU e regiões ligadas ao ELF |
 | `menu`, `scene` | Segue os ponteiros do componente ativo. Na cena Code confere Tick, ganho, resultado e texto do HUD |
 | `step 10`, `tap cross 4 30` | Dez quadros ou quatro com Cross e trinta solto. Cada comando termina pausado |
+| `buttons`, `tap right+cross 2 3` | Lista os 16 botões digitais do controle virtual e envia uma combinação pela porta zero |
 | `read ENDEREÇO 4`, `watch ENDEREÇO 4 120` | Lê quatro bytes ou para no primeiro quadro em que mudarem, em até 120 quadros. Use o valor de `tickAddress` de `scene`, em decimal ou hexadecimal |
 | `trace 6` | Grava seis observações consecutivas da cena Code, com CPU, HUD e imagem |
 | `inspect 195`, `diff 195 199`, `png 195` | Lê o histórico da rota atual sem mover o jogo. O PNG interno vem em base64, com cache de 64 MiB para todas as rotas |

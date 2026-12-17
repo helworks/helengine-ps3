@@ -1,5 +1,6 @@
 """Opt-in local Demo Disc check for navigation, input splitting, watch, trace and A/B controls."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import sys
@@ -7,6 +8,23 @@ from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .monitor import Debugger, dev_cache, execute, require, session
+from . import movie
+
+
+def pad(debug):
+    """Replay every digital button and a chord on independent Demo Disc launches."""
+    execute(debug, 'start A')
+    execute(debug, 'code')
+    buttons = execute(debug, 'buttons')
+    require(len(set(buttons)) == len(buttons) == 16, 'incomplete digital pad')
+    for button in (*buttons, 'right+cross'):
+        execute(debug, f'tap {button} 2 3')
+    before = debug.latest
+    raw = movie.encode(debug, debug.decoder)
+    require(movie.play(debug, raw, debug.decoder) == before and debug.frame == 278
+            and len(debug.generations) == 2, 'pad replay')
+    print(json.dumps(dict(check='passed', digital=buttons, frame=debug.frame, launches=2,
+                          qualification=False, image=before['png'])), flush=True)
 
 
 def exercise(debug):
@@ -50,5 +68,8 @@ def exercise(debug):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pad', action='store_true', help='exercise all 16 digital inputs and a chord')
+    options = parser.parse_args()
     with session(dev_cache.PAIR, development=True, decoder='interpreter') as client:
-        exercise(Debugger(client))
+        (pad if options.pad else exercise)(Debugger(client))

@@ -1,7 +1,9 @@
 """Non-destructive editing of frame-aligned input routes for the PS3 development player."""
-from dataclasses import dataclass, replace
 from bisect import bisect_left
-import re
+from dataclasses import dataclass, replace
+
+BUTTONS = ('cross', 'circle', 'square', 'triangle', 'l1', 'r1', 'l2', 'r2',
+           'select', 'start', 'l3', 'r3', 'up', 'right', 'down', 'left')
 
 
 def require(test, message):
@@ -25,7 +27,7 @@ class Move:
         require(type(self.hold) is int and 0 <= self.hold <= self.count, 'invalid press duration')
         require(type(self.chord) is tuple and bool(self.chord) == bool(self.hold)
                 and len(self.chord) == len(set(self.chord)) <= 16
-                and all(re.fullmatch('[a-z0-9_]{1,24}', key) for key in self.chord), 'invalid chord')
+                and all(key in BUTTONS for key in self.chord), 'unknown or duplicate PS3 button')
         require(self.phase in ('', 'menu', 'scene'), 'unknown binding')
 
     def slice(self, start, end):

@@ -111,7 +111,7 @@ class TestCursor(unittest.TestCase):
         d = Simulated()
         execute(d,'mark first')
         for line in ('goto missing','mark first','back 0','seek 0','seek 2','read 0 257',
-                     'step -5','tap cross 1 -1','watch 5 1 5001','compare A','start C extra'):
+                     'step -5','tap cross 1 -1','tap bad 1 0','watch 5 1 5001','compare A','start C extra'):
             with self.assertRaises(ValueError):
                 execute(d,line)
         self.assertTrue(d.valid)

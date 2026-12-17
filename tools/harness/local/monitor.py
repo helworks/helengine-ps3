@@ -10,10 +10,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .debugger import CODE, Debugger, Move, require
 from .launch import dev_cache, session
 from . import movie
+from .input_route import BUTTONS
 
 HELP = [
     'code | start A|B | state | scene | menu | regs | symbols',
-    'step N | tap cross+right HOLD RELEASED | read ADDRESS BYTES | watch ADDRESS BYTES LIMIT',
+    'step N | buttons | tap cross+right HOLD RELEASED | read ADDRESS BYTES | watch ADDRESS BYTES LIMIT',
     'trace N | inspect FRAME | diff FIRST LAST | png FRAME (base64)',
     'export NAME | play NAME (input movies in HELWORKS_SWEET_TEMP)',
     'mark NAME | marks | goto NAME | back N | seek FRAME | replay | compare A|B | quit',
@@ -25,6 +26,8 @@ def execute(debug, line):
     words = line.split()
     if words == ['help']:
         return HELP
+    if words == ['buttons']:
+        return BUTTONS
     if len(words) == 2 and words[0] == 'start':
         return debug.start(words[1])
     require(debug.valid, 'invalidated cursor, restart with start A or start B')
