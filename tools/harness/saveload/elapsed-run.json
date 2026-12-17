@@ -1,0 +1,18 @@
+{
+  "recipe": "0b53f0c8a55431e3673da08421ea9793c2cf5d90d8cca1582fc1a48cce476748",
+  "patch": "a610c7fd35c662415715ecb653cbd6416a290069a3d281b47b8bbf3070c1700c",
+  "buildReceipt": "2569448d56087a2a35a1e04b6d7450b1c22314ebb691b80a0dc95ff3d1a434a0",
+  "probeRecipe": "b202280bbc901b409922ea5152dbca0eec3862a8ab3bde7cf79290388dccda88",
+  "result": {
+    "build": "ps3vm-a610c7fd35c6@rpcs3-2d103407f871",
+    "cycles": 2,
+    "executable": "92051a04ddee8ccb8f7ac508683bf98eef1f96aa9ddaf84058c9c568ed5326b9",
+    "frame": 260,
+    "nextFrame": 262,
+    "qualification": false,
+    "registerSha256": "da78b3a152f04b565565ddd4938413a53aeda536d67b95849e1307ade1aee7c2",
+    "rejections": 11,
+    "restoredBytes": 8,
+    "stopped": true
+  }
+}

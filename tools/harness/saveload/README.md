@@ -1,6 +1,8 @@
 # PS3 · SaveLoad no RPCS3
 
-**Bloqueado no R4.** A auditoria cobriu o RPCS3 v0.0.42
+**SaveLoad completo continua bloqueado.** Há um experimento separado de
+[restauração de oito bytes na mesma pausa](#checkpoint-de-edição-do-demo-disc).
+A auditoria original cobriu o RPCS3 v0.0.42
 `2d103407f8715a4feff64012bd2d195878965822` com os hooks do diretório work,
 o produtor incremental de pause-recover-20261215-r4 e o contrato do servidor
 EmuCap `36f5284b0d3001297bb8c6800f0dd346c42e249f`. O checkout local de
@@ -8,7 +10,70 @@ referência e o catálogo histórico de platform-resume são anteriores.
 Os hashes individuais em audit.py identificam os bytes consultados.
 O ensaio foi estático, sem abrir o emulador.
 
-## Reproduzir
+## Checkpoint de edição do Demo Disc
+
+O adaptador experimental acrescenta uma região de depuração privada
+`elapsed_checkpoint` e torna `vm` e `main` somente leitura. O alvo é a
+palavra de oito bytes lida pela instrução LFD em 0xd2228 no Update do
+Demo Disc. O observador da R4 identifica a instância de Core e o valor
+lido no guest. A rotina verifica de novo o ponteiro de Core em 0x10032688
+e só aceita o campo em Core + 0x210.
+
+Uma leitura em offset zero retorna 120 bytes. Os primeiros 64 são o SHA-256
+hexadecimal do launch ID. Seguem sete inteiros de 64 bits em big-endian,
+na ordem época de pausa, quadro, ticks de 80 MHz, número do evento de PPU,
+endereço do campo, valor observado e valor atual. A primeira escrita aceita
+apenas a inversão do último bit do registro. A seguinte precisa devolver
+o registro inicial inteiro. Um compare-exchange na vista base verifica
+o valor esperado na memória nas duas transições. O código recusa outra
+edição e bloqueia o avanço enquanto a restauração estiver pendente.
+
+Cada transferência roda na thread principal com o serviço aguardando a
+resposta. A operação exige a pausa cooperativa confirmada, o mesmo RSX
+parado, acesso de leitura e escrita nas duas vistas compartilhadas da
+mesma página, sem execução ou notificação de falta na página guest.
+O registro contém o endereço guest e não retém ponteiros do host. Se a conexão
+cair com a edição pendente, descartar a sessão privada sem retomar.
+
+O PS1 preserva o contador de sessão ao restaurar uma máquina anterior em
+`ps1-code/rerun/checkpoint.py`. Esta prova PS3 cobre uma edição reversível
+no mesmo halt. Não restaura outra época, RAM completa, CPU, SPUs, RSX,
+kernel, arquivos ou efeitos de entrada. `supports_state()` permanece falso
+e o experimento não produz um arquivo EMUCAPP1.
+
+### Resultado no RPCS3
+
+O [recibo da execução](elapsed-run.json) registra dois ciclos completos no
+quadro 260. A cada ida e volta, o cliente leu os oito bytes diretamente
+pela região `vm` e comparou a PPU exposta por `get_state`, o relógio e a
+época de pausa. O ensaio confirmou onze recusas. Oito adulteravam campos
+do registro, duas repetiam uma edição pendente e uma reutilizava a edição
+do quadro 260 no 261. O guest avançou até o 262 e o controle respondeu ao
+encerramento solicitado depois da prova. O hash do registro varia com o
+launch ID. O recibo é um resumo, sem o diário privado para replay.
+
+### Reproduzir a compilação privada
+
+No diretório desta página, use uma reserva individual Sweet Storage já
+verificada em `$LEASE`. A receita deriva da R7 e exige uma pasta nova no
+servidor privado configurado em `build_elapsed.py`. Se o produto já existe,
+use diretamente o comando de execução com os hashes verificados.
+
+```powershell
+$env:TEMP = $env:TMP = $LEASE
+g++ -std=c++20 -O2 -Wall -Wextra -Werror test_elapsed.cpp -o "$LEASE\elapsed.exe"
+& "$LEASE\elapsed.exe"
+python -B -m unittest discover -v
+python -B build_elapsed.py
+python -B run_elapsed.py 92051a04ddee8ccb8f7ac508683bf98eef1f96aa9ddaf84058c9c568ed5326b9 2569448d56087a2a35a1e04b6d7450b1c22314ebb691b80a0dc95ff3d1a434a0
+```
+
+O primeiro argumento é o SHA-256 do RPCS3 experimental e o segundo é o
+do recibo `build.json`. O build usa o slot 6 e a CPU 7. O ensaio usa o
+slot 7 e as CPUs 0, 1, 4 e 5. O processo só vê a tela Xvfb interna.
+O diário e os bytes lidos ficam no tmpfs do contêiner, descartado ao sair.
+
+## Reproduzir a auditoria estática da R4
 
 Em uma reserva MCP Sweet Storage privada, reunir cópias sem conversão de
 final de linha destes sete arquivos na raiz da reserva.
