@@ -41,8 +41,11 @@ def encode(debug, decoder):
         end += move.count
         if end == debug.frame:
             expected = debug.latest
-            move = Move(move.count, move.chord, move.hold, expected.get('phase', ''))
-        edges.append(dict(move=asdict(move), evidence=digest(expected) if expected is not None else None))
+            move = Move(move.count, move.chord, move.hold, expected.get('phase', ''), move.set_tick)
+        spec = asdict(move)
+        if move.set_tick is None:
+            del spec['set_tick']
+        edges.append(dict(move=spec, evidence=digest(expected) if expected is not None else None))
     require(end == debug.frame, 'incomplete route')
     data = dict(format=FORMAT, identity=identity(debug.route.variant, decoder), edges=edges, end=end)
     encoded = canonical(dict(data=data, sha256=digest(data)))
@@ -67,9 +70,9 @@ def decode(raw, decoder):
         edges = []
         for item in data['edges']:
             spec, proof = item['move'], item['evidence']
-            require(set(item) == {'move','evidence'} and set(spec) == {'count','hold','phase','chord'}
+            require(set(item) == {'move','evidence'} and set(spec)-{'set_tick'} == {'count','hold','phase','chord'}
                     and type(spec['chord']) is list, 'bad segment')
-            move = Move(spec['count'], tuple(spec['chord']), spec['hold'], spec['phase'])
+            move = Move(spec['count'], tuple(spec['chord']), spec['hold'], spec['phase'], spec.get('set_tick'))
             require(proof is None or re.fullmatch('[0-9a-f]{64}', proof), 'bad evidence')
             edges.append((move, proof))
         require(edges[0][0] == Move(1) and edges[0][1] and edges[-1][1]

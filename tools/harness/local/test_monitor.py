@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from local.debugger import Debugger, Move, Route
 from local.monitor import execute
-from local import movie
+from local import gamepad, movie
 
 
 def expand(moves):
@@ -55,6 +55,24 @@ class TestRoute(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(self.route.interval(start, end))
 
+    def test_input_witness(self):
+        """Reproduce the independent live Code samples either side of a Cross release."""
+        self.assertEqual(set(gamepad.BITS.values()), set(range(16)))
+        initial = dict(tick=32,held=0,seen=1,released=1,digest=2016168019)
+        pressed = gamepad.predict(initial, ('cross',), 2)
+        self.assertEqual(pressed, dict(tick=34,held=1,seen=1,released=1,digest=1171320878))
+        released = gamepad.predict(pressed, (), 3)
+        self.assertEqual(released, dict(tick=37,held=0,seen=1,released=1,digest=2996034308))
+
+    def test_edit_shape(self):
+        """An input file cannot direct the editor at other addresses or target a partial move."""
+        for args in ((2,(),0,'scene',10), (1,('cross',),1,'scene',10), (1,(),0,'menu',0),
+                     (1,(),0,'scene',True), (1,(),0,'scene',-1), (1,(),0,'scene',2**32)):
+            with self.assertRaises(ValueError):
+                Move(*args)
+        move = Move(1,phase='scene',set_tick=0)
+        self.assertEqual(move.slice(0,1), move)
+
 
 class Simulated(Debugger):
     """Simulate only the boot and move boundary to exercise real cursor logic."""
@@ -78,7 +96,10 @@ class Simulated(Debugger):
 
     def _observe(self, phase):
         """Return a repeatable observation for the current frozen frame."""
-        return dict(png=str(self.frame), registers=self.frame == self.bad)
+        sample = dict(png=str(self.frame), registers=self.frame == self.bad)
+        if phase:
+            sample['phase'] = phase
+        return sample
 
 
 class TestCursor(unittest.TestCase):
@@ -146,6 +167,16 @@ class TestCursor(unittest.TestCase):
                 movie.play(d, doc, decoder)
             self.assertTrue(d.valid)
             self.assertEqual(d.frame, 3)
+
+    def test_edit_in_movie(self):
+        """Playback preserves zero and maximum unsigned edits without persisting a pointer."""
+        d = Simulated()
+        execute(d, 'tick 0')
+        execute(d, 'tick 0xffffffff')
+        raw = movie.encode(d, 'interpreter')
+        self.assertNotIn(b'address', raw)
+        _, edges = movie.decode(raw, 'interpreter')
+        self.assertEqual([m.set_tick for m,_ in edges], [None,0,0xffffffff])
 
     def test_no_invented_sample(self):
         """Historical queries report only measured frames and do not reposition the cursor."""

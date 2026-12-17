@@ -8,7 +8,7 @@ from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .monitor import Debugger, dev_cache, execute, require, session
-from . import movie
+from . import gamepad, movie
 
 
 def pad(debug):
@@ -17,14 +17,29 @@ def pad(debug):
     execute(debug, 'code')
     buttons = execute(debug, 'buttons')
     require(len(set(buttons)) == len(buttons) == 16, 'incomplete digital pad')
-    for button in (*buttons, 'right+cross'):
-        execute(debug, f'tap {button} 2 3')
+    history = gamepad.exercise(debug)
     before = debug.latest
     raw = movie.encode(debug, debug.decoder)
     require(movie.play(debug, raw, debug.decoder) == before and debug.frame == 278
             and len(debug.generations) == 2, 'pad replay')
+    require(execute(debug, 'pad') == history[-1], 'game history diverged on replay')
     print(json.dumps(dict(check='passed', digital=buttons, frame=debug.frame, launches=2,
+                          gameStops=len(history), sample=history[-1],
                           qualification=False, image=before['png'])), flush=True)
+
+
+def edit(debug):
+    """Exercise the scoped Tick edit, rollover, saved movie and independent B build."""
+    execute(debug, 'start A')
+    execute(debug, 'code')
+    for value, tick, result in ((100,101,304), (0xffffffff,0,1), (100,101,304)):
+        sample = execute(debug, f'tick {value}')
+        require((sample['tick'], sample['result']) == (tick,result), 'unexpected edit outcome')
+    raw = movie.encode(debug, debug.decoder)
+    require(movie.play(debug, raw, debug.decoder) == sample, 'edit replay mismatch')
+    revised = execute(debug, 'compare B')['after']
+    require(revised['tick'] == 101 and revised['result'] == 506, 'revised edit result')
+    print(json.dumps(dict(check='passed', tick=101, results=[304,506], qualification=False)), flush=True)
 
 
 def exercise(debug):
@@ -69,7 +84,10 @@ def exercise(debug):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pad', action='store_true', help='exercise all 16 digital inputs and a chord')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--pad', action='store_true', help='exercise all 16 digital inputs and a chord')
+    mode.add_argument('--edit', action='store_true', help='edit only the Code Tick and test replay')
     options = parser.parse_args()
     with session(dev_cache.PAIR, development=True, decoder='interpreter') as client:
-        (pad if options.pad else exercise)(Debugger(client))
+        action = pad if options.pad else edit if options.edit else exercise
+        action(Debugger(client))

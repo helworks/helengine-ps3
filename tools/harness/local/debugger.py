@@ -116,6 +116,8 @@ class Debugger:
     def _advance(self, move):
         """Consume an exact pad segment, checking both its acknowledgement and terminal state."""
         self.valid = False
+        if move.set_tick is not None:
+            self._edit_tick(move.set_tick)
         if move.hold:
             after = move.count - move.hold
             reply = self.client.call('tap', dict(buttons=list(move.chord), press_frames=move.hold,
@@ -132,6 +134,25 @@ class Debugger:
         if not self.latest:
             self.binding.code(self.client.read)
         self.latest = self._observe(move.phase)
+        if move.set_tick is not None:
+            require(self.latest['tick'] == (move.set_tick + 1) & 0xffffffff, 'wrong Tick after Update')
+
+    def _edit_tick(self, value):
+        """Resolve only the Code receiver's uint32 Tick and verify its frozen big-endian write."""
+        self._status()
+        self.binding.code(self.client.read)
+        sample = self.binding.sample(self.client.read, 'scene')
+        address = sample['tickAddress']
+        registers = self.registers()
+        require(address == sample['state'] + 8 and address % 4 == 0
+                and self.guest.block(address, 4).hex() == sample['tickRaw'], 'stale Tick')
+        raw = value.to_bytes(4, 'big')
+        ack = self.client.call('write_memory', dict(memory_type='vm', address=address, hex=raw.hex()))
+        require(ack['execution_state'] == 'frozen' and ack['memory_type'] == 'vm'
+                and ack['address'] == address and ack['written'] == ack['input_bytes'] == 4
+                and ack['input_kind'] == 'hex' and ack['input_sha256'] == hashlib.sha256(raw).hexdigest()
+                and self.guest.block(address, 4) == raw and self.registers() == registers, 'Tick edit failed')
+        self._status()
 
     def move(self, move):
         """Record an edit from the cursor, preserving the future of any named branch."""
@@ -190,7 +211,7 @@ class Debugger:
         candidate = Route(variant)
         for move, expected in old.interval(0, target):
             if self.frame + move.count == target:
-                move = Move(move.count, move.chord, move.hold, 'scene')
+                move = Move(move.count, move.chord, move.hold, 'scene', move.set_tick)
                 expected = before
             self._advance(move)
             now = self.latest

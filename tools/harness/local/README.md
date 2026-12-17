@@ -33,11 +33,20 @@ quit
 Também é possível passar os comandos com `-c code -c "trace 6" -c "diff 194 199"`.
 O modo em lote falha no primeiro erro. Para executar o controle integrado use
 `py -3.11 -B -m tools.harness.local.check_monitor`. Ele executa várias partidas.
-Com `--pad`, o teste percorre os 16 botões e uma combinação após abrir Code
-e reexecuta a rota até F278. Confere o reconhecimento dos comandos pelo
-adaptador, os registradores da PPU e a imagem em cada parada. Isso não
-demonstra que o jogo reage a todos os botões nem mede o instante de leitura
-do controle dentro de cada quadro.
+Com `--pad`, o teste percorre os 16 botões e uma combinação após abrir Code.
+Em 35 paradas, confere os campos reais de HarnessState com um cálculo
+independente de Tick, Held, Seen, Released e Digest. Cada botão fica
+pressionado dois quadros e solto por três. No ensaio até F278, o jogo
+terminou com Tick 117, Held 0, Seen e Released iguais a 0xffff e Digest
+3357706938. Em outra partida, as mesmas entradas reproduziram os registros
+e imagens em cada parada e o estado final do controle. O teste não mede
+o instante de leitura do controle dentro de um quadro.
+
+Com `--edit`, o teste altera somente o Tick da cena Code. Uma escrita de
+100 seguida de um Update produziu Tick 101 e resultado 304 em A, 506 em B.
+O teste também confere a volta de 0xffffffff para zero e a reprodução das
+edições em uma nova partida. Essa operação modifica um campo da cena para
+diagnóstico. Não a use como evidência de uma partida sem intervenção.
 
 | Comando | Resultado |
 | --- | --- |
@@ -45,6 +54,8 @@ do controle dentro de cada quadro.
 | `menu`, `scene` | Segue os ponteiros do componente ativo. Na cena Code confere Tick, ganho, resultado e texto do HUD |
 | `step 10`, `tap cross 4 30` | Dez quadros ou quatro com Cross e trinta solto. Cada comando termina pausado |
 | `buttons`, `tap right+cross 2 3` | Lista os 16 botões digitais do controle virtual e envia uma combinação pela porta zero |
+| `pad` | Confere as instruções dos getters no ELF e na VM, depois lê os campos do controle na cena Code |
+| `tick 100` | Confere a cena, escreve o inteiro sem sinal em big-endian, relê os quatro bytes, verifica os registradores e avança um quadro |
 | `read ENDEREÇO 4`, `watch ENDEREÇO 4 120` | Lê quatro bytes ou para no primeiro quadro em que mudarem, em até 120 quadros. Use o valor de `tickAddress` de `scene`, em decimal ou hexadecimal |
 | `trace 6` | Grava seis observações consecutivas da cena Code, com CPU, HUD e imagem |
 | `inspect 195`, `diff 195 199`, `png 195` | Lê o histórico da rota atual sem mover o jogo. O PNG interno vem em base64, com cache de 64 MiB para todas as rotas |
@@ -60,7 +71,9 @@ nos pontos gravados. As leituras de cena também conferem os campos do jogo.
 `step 10` grava apenas o destino. Para inspecionar cada quadro use `trace`.
 O watch observa as fronteiras dos quadros e pode perder uma escrita já desfeita
 na mesma atualização. Os arquivos de entrada contêm comandos e hashes,
-sem cópia da memória. O checksum detecta corrupção acidental. Reproduza
+sem cópia da memória. Uma rota com edições de Tick inclui os valores pedidos.
+A reprodução resolve novamente o campo na cena ativa. O arquivo não pode
+especificar um endereço de escrita. O checksum detecta corrupção acidental. Reproduza
 apenas arquivos próprios e com o mesmo decoder, conteúdo e executável.
 
 Um salto para trás reinicia o RPCS3 e reproduz as entradas até o destino.

@@ -20,6 +20,7 @@ class Move:
     chord: tuple = ()
     hold: int = 0
     phase: str = ''
+    set_tick: int | None = None
 
     def __post_init__(self):
         """Keep each move expressible in one synchronous tap or step."""
@@ -29,13 +30,17 @@ class Move:
                 and len(self.chord) == len(set(self.chord)) <= 16
                 and all(key in BUTTONS for key in self.chord), 'unknown or duplicate PS3 button')
         require(self.phase in ('', 'menu', 'scene'), 'unknown binding')
+        if self.set_tick is not None:
+            require(type(self.set_tick) is int and 0 <= self.set_tick <= 0xffffffff
+                    and self.count == 1 and not self.hold and self.phase == 'scene',
+                    'Tick edit requires a single idle Code update and uint32')
 
     def slice(self, start, end):
         """Cut through a press without moving the original release into the wrong frame."""
         require(0 <= start < end <= self.count, 'empty or invalid slice')
         held = max(0, min(self.hold, end) - start)
         return Move(end - start, self.chord if held else (), held,
-                    self.phase if end == self.count else '')
+                    self.phase if end == self.count else '', self.set_tick)
 
 
 @dataclass(frozen=True)

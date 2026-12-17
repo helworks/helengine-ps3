@@ -9,13 +9,14 @@ from time import perf_counter
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from .debugger import CODE, Debugger, Move, require
 from .launch import dev_cache, session
-from . import movie
+from . import gamepad, movie
 from .input_route import BUTTONS
 
 HELP = [
     'code | start A|B | state | scene | menu | regs | symbols',
-    'step N | buttons | tap cross+right HOLD RELEASED | read ADDRESS BYTES | watch ADDRESS BYTES LIMIT',
+    'step N | buttons | pad | tap cross+right HOLD RELEASED | read ADDRESS BYTES | watch ADDRESS BYTES LIMIT',
     'trace N | inspect FRAME | diff FIRST LAST | png FRAME (base64)',
+    'tick UINT32 (edit Code and advance one frame)',
     'export NAME | play NAME (input movies in HELWORKS_SWEET_TEMP)',
     'mark NAME | marks | goto NAME | back N | seek FRAME | replay | compare A|B | quit',
 ]
@@ -35,6 +36,9 @@ def execute(debug, line):
         return debug.latest
     if words == ['regs']:
         return debug.registers()
+    if words == ['pad']:
+        gamepad.layout(debug.binding, debug.client.read)
+        return gamepad.fields(debug)
     if words == ['symbols']:
         return debug.binding.describe()
     if words in (['menu'], ['scene']):
@@ -53,6 +57,8 @@ def execute(debug, line):
         return debug.seek(debug.route, debug.frame, restart=True)
     if len(words) == 2:
         action, arg = words
+        if action == 'tick':
+            return debug.move(Move(1, phase='scene', set_tick=int(arg, 0)))
         if action == 'export':
             target = movie.path(arg)
             data = movie.encode(debug, debug.decoder)
