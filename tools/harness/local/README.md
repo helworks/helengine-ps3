@@ -113,6 +113,37 @@ Gravar seis quadros levou 2,44 s. Voltar de F200 para F127 levou 119 s.
 O monitor não implementa um snapshot completo de SPU, RSX, kernel e RAM.
 A validação das seis provas públicas continua separada.
 
+## Dois ramos vivos de Code
+
+Use `--fork A` ou `--fork B` para abrir a mesma build em duas instâncias
+do interpretador. Os comandos começam sincronizados. Após `fork`, só o
+ramo selecionado avança. `use 1` e `use 2` conferem o estado da instância
+de destino antes de entregar o controle. Cada resposta informa os dois
+quadros, resultados, hashes e máscaras de botão. A linha do ramo em espera
+mostra a última leitura conferida. Digite `quit` para fechar ambos.
+
+```powershell
+py -3.11 -B -m tools.harness.local.pair --fork B -c "until tick eq 34 3" -c fork -c "tap left 2 1" -c "use 2" -c "tap right 2 1" -c "use 1" -c "tick 100" -c "use 2"
+```
+
+O modo aceita `step`, `tap`, `tick`, `trace`, `until` e `state`. Os dois
+processos precisam reproduzir os mesmos controles, PPU, HUD e imagem antes
+da divisão. Se a conferência falhar, a sessão termina. Cada ramo mantém
+a posição onde parou. Não há snapshot da máquina ou retorno automático
+à origem. Para salvar um roteiro para outra sessão, use o monitor.
+
+| Ensaio | Abertura | Até Code após abrir | Mediana de 12 trocas | Máximo |
+| --- | ---: | ---: | ---: | ---: |
+| A, abertura sequencial anterior | 39,02 s | 36,21 s | 95 ms | 202 ms |
+| B, abertura paralela atual | 11,81 s | 32,34 s | 385 ms | 999 ms |
+
+São execuções distintas sob carga variável. Em A, os dois resultados
+no quadro 197 foram 313 e 16 após editar um único ramo. Em B, os dois
+controles chegaram ao quadro 198 com resultado 186 e imagens diferentes.
+O jogo registrou e soltou as máscaras acumuladas 4097 e 8193 para esquerda
+e direita, respectivamente, incluindo o Cross anterior. A edição do ramo 1
+produziu 506 no quadro 199 e o ramo 2 permaneceu no quadro 198.
+
 ## Duas builds em paralelo
 
 Para comparar rapidamente os dois ganhos já compilados, mantenha dois
