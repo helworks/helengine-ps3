@@ -1,6 +1,9 @@
 # PS3 · SaveLoad no RPCS3
 
-**SaveLoad completo continua bloqueado.** Há um experimento separado de
+**O controlador R7 salva e restaura por reexecução.** Confira o
+[teste de restauração](REPLAY.md) no boot, no menu e no Cube Test.
+A serialização nativa de uma máquina RPCS3 completa continua bloqueada.
+Há um experimento separado de
 [restauração de oito bytes na mesma pausa](#checkpoint-de-edição-do-demo-disc).
 A auditoria original cobriu o RPCS3 v0.0.42
 `2d103407f8715a4feff64012bd2d195878965822` com os hooks do diretório work,
@@ -124,7 +127,7 @@ Um payload opaco pode passar essa verificação. O resultado mantém
    incompleta. O experimental/README.md do servidor também mantém aberta
    a cobertura de kernel, dispositivos e replay.
 
-## Integração a validar numa futura revisão privada
+## Integração nativa a validar numa futura revisão privada
 
 - Primeiro separar a vida do transporte da vida do guest e definir um ponto
   de captura reversível com PPU, SPU, RSX, temporizadores, HLE, VFS, mídia,

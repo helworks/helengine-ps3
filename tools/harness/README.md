@@ -2,6 +2,7 @@
 
 - [Depurador interativo de Code](local/README.md#depurar-a-cena-code) com inspeção da PPU, histórico de quadros, ramificações de entrada e comparação A/B.
 - [Repetição de entradas no Cube Test](restart/README.md) com comparação de memória e vídeo da VM nas quatro partidas R7.
+- [Checkpoint e timeline por reexecução](saveload/REPLAY.md) com comandos de entrada, restauração em outro processo e troca de ramos no controlador R7.
 
 - [Preparação do projeto C#](prepare/README.md), [iteração local e controles](iteration/README.md), [runtime isolado](local/README.md) e [verificação do código PowerPC](witness/README.md).
 - [Relógio, memória e tracer RSX](tuning/README.md) e [capacidade da mídia](media/README.md).
