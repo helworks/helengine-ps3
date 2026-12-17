@@ -90,6 +90,30 @@ Gravar seis quadros levou 2,44 s. Voltar de F200 para F127 levou 119 s.
 O monitor não implementa um snapshot completo de SPU, RSX, kernel e RAM.
 A validação das seis provas públicas continua separada.
 
+## Duas builds em paralelo
+
+Para comparar rapidamente os dois ganhos já compilados, mantenha dois
+contêineres independentes abertos. Cada um tem limite de duas CPUs e
+8 GiB. Use `pair` sem argumentos para enviar comandos pela entrada padrão.
+Cada resposta inclui o quadro, a atualização da cena, os dois resultados,
+os hashes das imagens, a observação do controle e o tempo em segundos.
+
+```powershell
+py -3.11 -B -m tools.harness.local.pair -c "tick 100" -c "step 1" -c "tap cross 2 3"
+```
+
+O monitor paralelo percorre o menu nos dois jogos e confere a PPU,
+o HUD e o estado do controle. Aceita `step`, `tap`, `tick`, `trace`,
+`state`, `mark`, `goto`, `back` e `seek` enquanto os destinos estiverem
+na cena Code. Uma divergência de relógio, Tick ou entrada interrompe o par.
+
+Na medição local, abrir os ambientes levou 9,81 s e chegar a Code nos dois
+jogos levou mais 17,18 s. Em seguida, doze comandos `tick` levaram 235 ms
+na mediana e 279 ms no máximo, incluindo a edição, o avanço de um quadro
+nas duas instâncias e a conferência. A sequência foi 100, 42, 96, 0, 10,
+555, 73, 97, 2, 17, 98 e 100. O ganho 3 e o ganho 5 já estavam compilados.
+Para medir a geração de código e o vínculo, use o [ensaio de C#](../iteration/README.md).
+
 ## Preparação
 
 Na raiz de `helengine-ps3`, reserve uma pasta individual no Sweet Storage,
