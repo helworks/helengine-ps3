@@ -80,8 +80,8 @@
   "platform": "ps3",
   "feature": "pause",
   "pins": {
-    "build": "ps3vm-8a52b5a4ced1@rpcs3-2d103407f871",
-    "emulatorSha256": "78adb6b5e061928b5f0cde87864326acd61f90e1dbc0db7c04333ac687d587e4",
+    "build": "ps3vm-e4f2eb375554@rpcs3-2d103407f871",
+    "emulatorSha256": "ffb058f6c5f725f0b7e9a3373904141b64dbdefafe89ab18a4198d3c95ada9b5",
     "serverSha256": "71a52083f6186a5a9d7d8b3c48563105e4ddd104e35c6066058762ce30f162ac",
     "launcherSha256": "a250b3c2ad421676500a398d7e2bc7053ac84d4812e7b87f8784057ccf571888",
     "contentSha256": "7bdb2ae1c6f3fd765a2d413f23a5c4b9eda58e1f2fe5eb58a3f7fb4ce42a1af5",

@@ -53,4 +53,9 @@ def archive(source, target, passed):
 
 
 if __name__ == '__main__':
-    archive(Path('/private'), Path('/result/evidence.tar.gz'), int(sys.argv[1]) == 0)
+    if sys.argv[2] not in ('pause','frames','census','surface'):
+        raise ValueError('unexpected mode')
+    source = Path('/private')
+    if sys.argv[2] in ('pause','frames'):
+        source /= sys.argv[2]
+    archive(source, Path('/result')/(sys.argv[2]+'.tar.gz'), int(sys.argv[1]) == 0)

@@ -1,6 +1,6 @@
 # Coleta privada de Frames no PS3
 
-O launcher fornece o gravador contínuo, inicia cada processo com perfil limpo e encerra a geração antes de chamar `collect_frames.seal(folder, mode)`. A sessão usa o Demo Disc de Pause, o host R6 e o transporte MCP. A coleta não lança processos. Cada diretório de geração precisa ser novo e ter sua própria pasta `vm-video` com modo 0700, indicada ao RPCS3 em `HELWORKS_PS3_VM_DIR`.
+O launcher fornece o gravador contínuo, inicia cada processo com perfil limpo e encerra a geração antes de chamar `collect_frames.seal(folder, mode)`. A sessão usa o Demo Disc de Pause, o host [R7](../build/R7.md) e o transporte MCP. A coleta não lança processos. Cada diretório de geração precisa ser novo e ter sua própria pasta `vm-video` com modo 0700, indicada ao RPCS3 em `HELWORKS_PS3_VM_DIR`.
 
 ## Sequência
 

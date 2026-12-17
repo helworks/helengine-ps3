@@ -10,7 +10,12 @@ FILES = ('frames/collect_frames.py', 'sampling/sampler.c', 'sampling/native.py',
          'sampling/build.sh', 'runtime/export.py', 'runtime/verify_build.py',
          'memory/video.py', 'runtime/identity.py', 'runtime/session.py',
          'runtime/launch.sh', 'runtime/media.sha256', 'collect/pause_collect.py',
-         'memory/census.py', 'capture/continuous.py', 'capture/surface.py')
+         'memory/census.py', 'capture/continuous.py', 'capture/surface.py',
+         'runtime/diagnose.py', 'pause/verify_run.py', 'pause/publish.py', 'pause/clips.py',
+         'pause/journal_index.py', 'pause/phase_log.py', 'pause/policy-v1.json',
+         'frames/evidence.py', 'frames/proof.py', 'frames/excerpt.py', 'frames/route.py',
+         'frames/timeline.py', 'frames/visual.py', 'frames/policy-v1.json')
+HISTORY = SOURCE.parents[2]/'docs/codex/platform-resume/ps3-pause'
 
 
 def build():
@@ -21,6 +26,9 @@ def build():
         if name.endswith('.py'):
             compile(content,name,'exec')
         parts[name] = content
+    for source in ('free-review-20261215/free_review.py','memory-20261215/scope.py'):
+        path = HISTORY/source
+        parts['history/'+path.name] = path.read_bytes().replace(b'\r\n',b'\n')
     receipt = ''.join(sha256(content).hexdigest()+'  '+name+'\n'
                       for name,content in parts.items()).encode()
     parts['files.sha256'] = receipt

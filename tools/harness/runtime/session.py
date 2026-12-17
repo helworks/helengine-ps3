@@ -16,7 +16,9 @@ from verify_r4 import write
 from audit import references, witness
 from mcpclient import Mcp
 
-OUT = Path('/private')
+BASE = Path('/private')
+MODE = os.environ['PS3_HARNESS_MODE']
+OUT = BASE / MODE if MODE in ('pause','frames') else BASE
 
 
 def validate(digest):
@@ -67,7 +69,7 @@ def environment(folder):
     env = dict(os.environ, EMUCAP_REPO_ROOT=str(ROOT / 'emucap'),
                EMUCAP_NATIVE_RUNTIME_DIR=str(folder / 'runtime'), EMUCAP_EMU_HOME=str(folder / 'machine'),
                EMUCAP_RPCS3_FIRMWARE=str(ROOT / 'firmware/ps3/installed'),
-               EMUCAP_RPCS3_CACHE=str(OUT / 'cache'), EMUCAP_RPCS3_EXE=str(EXE),
+               EMUCAP_RPCS3_CACHE=str(BASE / 'cache'), EMUCAP_RPCS3_EXE=str(EXE),
                EMUCAP_RPCS3_PPU_DECODER='Recompiler (LLVM)', EMUCAP_RPCS3_DETERMINISTIC='1',
                EMUCAP_RPCS3_TIME_TRACE=str(folder / 'clock.log'), TMPDIR=str(folder / 'qt-tmp'))
     with socket.socket() as sock:
@@ -88,7 +90,8 @@ def run(mode):
     build = build_info(Path('/build.json').read_bytes(), digest)
     references()
     validate(digest)
-    (OUT/'cache').mkdir(mode=0o700)
+    cached = mode=='frames' and (BASE/'pause/hashes.json').is_file()
+    (BASE/'cache').mkdir(mode=0o700,exist_ok=cached)
     if mode == 'frames':
         sys.path.insert(0,'/frames')
         from collect_frames import MODES, seal as seal_branch
@@ -99,7 +102,7 @@ def run(mode):
     os.sched_setaffinity(0,{5})
     if mode != 'census':
         from native import Recorder
-        if mode in ('pause','frames'):
+        if mode in ('pause','frames') and not cached:
             # Compile once before acquisition. No process, machine profile, action or
             # observation from the warmup can appear in the recorded generations.
             warm = OUT/'warmup'
@@ -151,7 +154,7 @@ def generation(folder, mode, build, digest, display, recorder):
 
 if __name__ == '__main__':
     try:
-        run(os.environ['PS3_HARNESS_MODE'])
+        run(MODE)
     except BaseException as exc:
         write(OUT / 'failure.json', dict(error=repr(exc), evidence=partial(OUT)))
         raise
